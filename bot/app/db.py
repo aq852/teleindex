@@ -204,11 +204,17 @@ class Database:
         if exclude_chat_ids:
             query["chat_id"] = {"$nin": exclude_chat_ids}
         if q and q.strip():
-            pattern = re.escape(q.strip())
-            query["$or"] = [
-                {"file_name": {"$regex": pattern, "$options": "i"}},
-                {"caption": {"$regex": pattern, "$options": "i"}},
-            ]
+            tokens = [re.escape(tok) for tok in q.strip().split() if tok][:6]
+            if tokens:
+                query["$and"] = [
+                    {
+                        "$or": [
+                            {"file_name": {"$regex": tok, "$options": "i"}},
+                            {"caption": {"$regex": tok, "$options": "i"}},
+                        ]
+                    }
+                    for tok in tokens
+                ]
 
         sort_spec = [("message_date", DESCENDING)]
         if sort == "oldest":

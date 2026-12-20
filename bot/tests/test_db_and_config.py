@@ -202,3 +202,29 @@ async def test_multi_db_sharding_and_parallel_search():
     assert doc2 is not None and doc2["clicks"] == 1
     assert await db.delete_file(sid2) is True
     assert await db.get_file(sid2) is None
+
+
+@pytest.mark.asyncio
+async def test_multi_word_smart_search():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_smart_search"])
+    await db.ensure_indexes()
+
+    now = datetime.now(timezone.utc)
+    sid, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 99,
+            "file_id": "f99",
+            "file_unique_id": "u99",
+            "file_name": "The.Suicide.Squad.2021.1080p.mkv",
+            "file_size": 2000,
+            "category": "video",
+            "caption": "Dual Audio Hindi",
+            "message_date": now,
+        }
+    )
+
+    items, total = await db.list_files(page=1, limit=10, q="suicide 2021 hindi")
+    assert total == 1
+    assert items[0]["short_id"] == sid
