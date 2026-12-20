@@ -61,6 +61,7 @@ export interface PublicConfig {
   tmdb_api_key?: string;
   log_channel_id?: number | null;
   clean_words?: string;
+  hidden_categories?: string[];
 }
 
 export interface StatsResponse {

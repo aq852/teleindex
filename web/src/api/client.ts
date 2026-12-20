@@ -170,6 +170,7 @@ export function adminUpdateSettings(
     tmdb_api_key?: string;
     log_channel_id?: number | null;
     clean_words?: string;
+    hidden_categories?: string[];
   }
 ): Promise<PublicConfig> {
   return request('/api/admin/settings', {
@@ -179,14 +180,19 @@ export function adminUpdateSettings(
   });
 }
 
+export function getDirectDownloadUrl(shortId: string): string {
+  return `${API_BASE}/api/download/${shortId}`;
+}
+
 export function adminListFiles(
   adminKey: string,
-  params: { page?: number; limit?: number; q?: string }
+  params: { page?: number; limit?: number; q?: string; chatId?: number }
 ): Promise<{ items: FileItem[]; total: number; page: number; limit: number }> {
   const qs = new URLSearchParams();
   if (params.page) qs.set('page', String(params.page));
   if (params.limit) qs.set('limit', String(params.limit));
   if (params.q?.trim()) qs.set('q', params.q.trim());
+  if (params.chatId !== undefined) qs.set('chat_id', String(params.chatId));
   return request(`/api/admin/files?${qs.toString()}`, {
     headers: adminHeaders(adminKey),
   });

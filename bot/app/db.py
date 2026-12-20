@@ -203,16 +203,21 @@ class Database:
         sort: str = "newest",
         include_hidden: bool = False,
         exclude_chat_ids: list[int] | None = None,
+        chat_id: int | None = None,
+        exclude_categories: list[str] | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
         query: dict[str, Any] = {}
         if not include_hidden:
             query["hidden"] = {"$ne": True}
+        if chat_id is not None:
+            query["chat_id"] = chat_id
+        elif exclude_chat_ids:
+            query["chat_id"] = {"$nin": exclude_chat_ids}
         if category and category != "all":
             query["category"] = category
         elif not include_hidden:
-            query["category"] = {"$ne": "adult"}
-        if exclude_chat_ids:
-            query["chat_id"] = {"$nin": exclude_chat_ids}
+            excluded_cats = list({"adult", *(exclude_categories or [])})
+            query["category"] = {"$nin": excluded_cats}
         if q and q.strip():
             tokens = [re.escape(tok) for tok in q.strip().split() if tok][:6]
             if tokens:
@@ -516,6 +521,7 @@ class Database:
                     "tmdb_api_key": "",
                     "log_channel_id": None,
                     "clean_words": "",
+                    "hidden_categories": [],
                 }
             },
             upsert=True,
@@ -534,6 +540,7 @@ class Database:
         doc.setdefault("tmdb_api_key", "")
         doc.setdefault("log_channel_id", None)
         doc.setdefault("clean_words", "")
+        doc.setdefault("hidden_categories", [])
         return doc
 
     async def update_global_settings(self, updates: dict[str, Any]) -> dict[str, Any]:

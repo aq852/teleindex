@@ -19,6 +19,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [tmdbApiKey, setTmdbApiKey] = useState('');
   const [logChannelId, setLogChannelId] = useState('');
   const [cleanWords, setCleanWords] = useState('');
+  const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
   const [premiumChannelEnabled, setPremiumChannelEnabled] = useState(false);
   const [premiumUrl, setPremiumUrl] = useState('');
   const [saved, setSaved] = useState(false);
@@ -41,6 +42,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setTmdbApiKey(cfg.tmdb_api_key || '');
       setLogChannelId(cfg.log_channel_id ? String(cfg.log_channel_id) : '');
       setCleanWords(cfg.clean_words || '');
+      setHiddenCategories(cfg.hidden_categories || []);
       setPremiumChannelEnabled(Boolean(cfg.premium_channel_enabled));
       setPremiumUrl(cfg.premium_url || '');
     });
@@ -80,6 +82,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       tmdb_api_key: tmdbApiKey,
       log_channel_id: logChannelId.trim() ? Number(logChannelId.trim()) : null,
       clean_words: cleanWords,
+      hidden_categories: hiddenCategories,
       premium_channel_enabled: premiumChannelEnabled,
       premium_url: premiumUrl,
     });
@@ -240,6 +243,36 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           placeholder="4kHdHub, Vegamovies, FilmyZilla, @MyPromo"
           className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
         />
+      </div>
+      <div>
+        <label className="mb-1.5 block text-xs font-medium text-slate-400">
+          Hide Specific Categories from Homepage
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {['video', 'document', 'archive', 'audio', 'image', 'app', 'direct_link', 'adult', 'other'].map(
+            (cat) => {
+              const isHidden = hiddenCategories.includes(cat);
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() =>
+                    setHiddenCategories((prev) =>
+                      isHidden ? prev.filter((c) => c !== cat) : [...prev, cat]
+                    )
+                  }
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                    isHidden
+                      ? 'border-rose-500/50 bg-rose-500/20 text-rose-300 line-through'
+                      : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
+                  }`}
+                >
+                  {cat === 'adult' ? '18+' : cat}
+                </button>
+              );
+            }
+          )}
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-3 pt-1">
         <button

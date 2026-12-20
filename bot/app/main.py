@@ -66,6 +66,7 @@ async def run() -> None:
         backfill_manager=backfill_manager,
         bot_username=bot_username,
         static_dir=static_dir if static_dir.is_dir() else None,
+        tg_client=tg_client,
     )
 
     config = uvicorn.Config(

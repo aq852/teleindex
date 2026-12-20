@@ -4,6 +4,7 @@ import {
   Bookmark,
   Clock,
   Crown,
+  Download,
   ExternalLink,
   Film,
   HardDrive,
@@ -12,7 +13,12 @@ import {
   Share2,
   Star,
 } from 'lucide-react';
-import { fetchFileById, fetchFiles, fetchPublicConfig } from '../api/client';
+import {
+  fetchFileById,
+  fetchFiles,
+  fetchPublicConfig,
+  getDirectDownloadUrl,
+} from '../api/client';
 import { FileCard } from '../components/FileCard';
 import type { FileItem, PublicConfig } from '../types';
 import { formatBytes } from '../utils/format';
@@ -376,6 +382,17 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      {v.category !== 'direct_link' &&
+                        v.file_size > 0 &&
+                        v.file_size <= 50 * 1024 * 1024 && (
+                          <a
+                            href={getDirectDownloadUrl(v.short_id)}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/25"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            Direct Download
+                          </a>
+                        )}
                       {v.category !== 'direct_link' && v.bot_link && (
                         <a
                           href={v.bot_link}

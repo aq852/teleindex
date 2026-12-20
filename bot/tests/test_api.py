@@ -369,3 +369,71 @@ async def test_hide_channel_in_search():
         assert res_search["total"] == 0
         res_home = (await ac.get("/api/files")).json()
         assert res_home["total"] == 1
+
+
+@pytest.mark.asyncio
+async def test_admin_filter_by_channel_hidden_categories_and_direct_download():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_dl_cat_test"])
+    await db.ensure_indexes()
+
+    sid_small, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 1,
+            "file_id": "fid_small",
+            "file_unique_id": "u_small",
+            "file_name": "MyApp.apk",
+            "file_size": 1024,
+            "mime_type": "application/vnd.android.package-archive",
+            "category": "app",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    await db.upsert_file(
+        {
+            "chat_id": -1002,
+            "message_id": 2,
+            "file_id": "fid_big",
+            "file_unique_id": "u_big",
+            "file_name": "Huge.mkv",
+            "file_size": 100 * 1024 * 1024,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    class FakeStreamClient:
+        async def stream_media(self, file_id):
+            yield b"APKDATA"
+
+    settings = Settings(ADMIN_API_KEY="k", ALLOWED_ORIGINS="*")
+    api = create_api_app(
+        db=db,
+        settings=settings,
+        backfill_manager=None,
+        bot_username="b",
+        tg_client=FakeStreamClient(),
+    )
+    headers = {"X-Admin-Key": "k"}
+
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        # 1. Admin filter by chat_id
+        ch1 = (await ac.get("/api/admin/files?chat_id=-1001", headers=headers)).json()
+        assert ch1["total"] == 1
+        assert ch1["items"][0]["short_id"] == sid_small
+
+        # 2. Hidden categories
+        await ac.patch(
+            "/api/admin/settings",
+            headers=headers,
+            json={"hidden_categories": ["app"]},
+        )
+        pub = (await ac.get("/api/files")).json()
+        assert pub["total"] == 1
+        assert pub["items"][0]["file_name"] == "Huge.mkv"
+
+        # 3. Direct browser download <= 50 MB
+        dl_ok = await ac.get(f"/api/download/{sid_small}")
+        assert dl_ok.status_code == 200
+        assert dl_ok.content == b"APKDATA"

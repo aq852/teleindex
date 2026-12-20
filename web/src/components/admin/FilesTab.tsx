@@ -20,7 +20,12 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
   const [statusMsg, setStatusMsg] = useState('');
 
   const load = () => {
-    adminListFiles(adminKey, { page, limit: 50, q }).then((res) => {
+    adminListFiles(adminKey, {
+      page,
+      limit: 50,
+      q,
+      chatId: selectedChannel ? Number(selectedChannel) : undefined,
+    }).then((res) => {
       setFiles(res.items);
       setTotal(res.total);
     });
@@ -33,7 +38,7 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
   useEffect(() => {
     const t = setTimeout(load, 250);
     return () => clearTimeout(t);
-  }, [adminKey, q, page]);
+  }, [adminKey, q, page, selectedChannel]);
 
   const handleDeleteAll = async () => {
     const first = window.confirm('Delete ALL indexed files from database? This cannot be undone!');
@@ -74,10 +79,13 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={selectedChannel}
-            onChange={(e) => setSelectedChannel(e.target.value)}
+            onChange={(e) => {
+              setPage(1);
+              setSelectedChannel(e.target.value);
+            }}
             className="rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs outline-none"
           >
-            <option value="">Select channel...</option>
+            <option value="">All Channels</option>
             {channels.map((ch) => (
               <option key={ch.chat_id} value={ch.chat_id}>
                 {ch.title || ch.chat_id}

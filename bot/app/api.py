@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings
@@ -81,6 +81,7 @@ def create_api_app(
     backfill_manager: Any,
     bot_username: str = "",
     static_dir: Path | None = None,
+    tg_client: Any = None,
 ) -> FastAPI:
     """Create FastAPI app with public portal APIs, admin APIs, and optional SPA serving."""
     app = FastAPI(title="TeleIndex API", version="1.0.0")
@@ -127,6 +128,7 @@ def create_api_app(
             "premium_url": gs.get("premium_url") or "",
             "has_tmdb_key": bool((gs.get("tmdb_api_key") or settings.TMDB_API_KEY or "").strip()),
             "clean_words": gs.get("clean_words") or "",
+            "hidden_categories": gs.get("hidden_categories") or [],
         }
 
     @app.get("/api/premium-status")
@@ -196,6 +198,7 @@ def create_api_app(
             category=category,
             sort=sort,
             exclude_chat_ids=excluded or None,
+            exclude_categories=gs.get("hidden_categories") or None,
         )
         return {
             "items": [
@@ -228,6 +231,32 @@ def create_api_app(
         ch_map = {ch["chat_id"]: ch for ch in channels}
         show_link = bool(ch_map.get(doc["chat_id"], {}).get("show_channel_link", True))
         return _enrich_file(doc, bot_username, prem, show_link)
+
+    @app.get("/api/download/{short_id}")
+    async def direct_download_file(short_id: str) -> StreamingResponse:
+        if tg_client is None:
+            raise HTTPException(status_code=503, detail="Bot client unavailable")
+        doc = await db.get_file(short_id, include_hidden=False)
+        if not doc or not doc.get("file_id"):
+            raise HTTPException(status_code=404, detail="File not found")
+        max_bytes = 50 * 1024 * 1024
+        size = int(doc.get("file_size") or 0)
+        if size <= 0 or size > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail="Direct browser download is only available for files up to 50 MB",
+            )
+        await db.increment_clicks(short_id)
+        safe_name = (doc.get("file_name") or "file").replace('"', "_")
+        headers = {
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "Content-Length": str(size),
+        }
+        return StreamingResponse(
+            tg_client.stream_media(doc["file_id"]),
+            media_type=doc.get("mime_type") or "application/octet-stream",
+            headers=headers,
+        )
 
     @app.get("/api/stats")
     async def get_stats() -> dict[str, Any]:
@@ -383,9 +412,10 @@ def create_api_app(
         page: int = Query(default=1, ge=1),
         limit: int = Query(default=24, ge=1, le=100),
         q: str | None = Query(default=None),
+        chat_id: int | None = Query(default=None),
     ) -> dict[str, Any]:
         items, total = await db.list_files(
-            page=page, limit=limit, q=q, include_hidden=True
+            page=page, limit=limit, q=q, include_hidden=True, chat_id=chat_id
         )
         return {
             "items": [_enrich_file(item, bot_username) for item in items],

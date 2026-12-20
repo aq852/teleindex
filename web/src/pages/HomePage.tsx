@@ -262,6 +262,11 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
     [config.clean_words]
   );
 
+  const visibleCategories = useMemo(() => {
+    const hidden = new Set(config.hidden_categories || []);
+    return CATEGORIES.filter((cat) => !hidden.has(cat.id));
+  }, [config.hidden_categories]);
+
   const groupedSuggestions = useMemo(
     () => groupFilesByTitle(suggestItems, extraWords).slice(0, 5),
     [suggestItems, extraWords]
@@ -286,7 +291,20 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
     <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-[#09090b] dark:text-zinc-100">
       <header className="border-b border-slate-200 bg-white/85 backdrop-blur-md dark:border-zinc-800/80 dark:bg-[#09090b]/90">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setQ('');
+              setDebouncedQ('');
+              setCategory('all');
+              setQualityFilter('all');
+              setSort('newest');
+              setPage(1);
+              window.history.replaceState({}, '', '/');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="flex items-center gap-2.5 text-left"
+          >
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-600 text-white shadow-sm shadow-rose-600/30">
               <Clapperboard className="h-4 w-4" />
             </div>
@@ -299,7 +317,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                 config.site_title
               )}
             </h1>
-          </div>
+          </button>
 
           <div className="flex items-center gap-2">
             {stats && (
@@ -520,7 +538,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
           </div>
 
           <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
-            {CATEGORIES.map((cat) => (
+            {visibleCategories.map((cat) => (
               <button
                 key={cat.id}
                 onClick={() => {
