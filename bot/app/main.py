@@ -23,9 +23,14 @@ logger = logging.getLogger("teleindex")
 async def run() -> None:
     install_log_buffer()
     settings = get_settings()
-    mongo = AsyncIOMotorClient(settings.MONGO_URI, tz_aware=True)
-    db = Database(mongo[settings.MONGO_DB])
+    mongo_clients = [
+        AsyncIOMotorClient(uri, tz_aware=True) for uri in settings.all_mongo_uris
+    ]
+    primary_db = mongo_clients[0][settings.MONGO_DB]
+    file_dbs = [mc[settings.MONGO_DB] for mc in mongo_clients]
+    db = Database(primary_db, file_dbs=file_dbs, max_db_mb=settings.MONGO_MAX_MB)
     await db.ensure_indexes()
+    logger.info("Connected to %d MongoDB shard(s)", len(file_dbs))
 
     bot_username = ""
     tg_client = None
@@ -84,7 +89,8 @@ async def run() -> None:
             await asyncio.gather(delete_task, return_exceptions=True)
         if tg_client:
             await tg_client.stop()
-        mongo.close()
+        for mc in mongo_clients:
+            mc.close()
 
 
 if __name__ == "__main__":

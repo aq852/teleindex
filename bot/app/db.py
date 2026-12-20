@@ -1,5 +1,7 @@
+import asyncio
 import re
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -10,9 +12,18 @@ from pymongo.errors import DuplicateKeyError
 class Database:
     """Async MongoDB repository for TeleIndex."""
 
-    def __init__(self, db: Any) -> None:
+    def __init__(
+        self,
+        db: Any,
+        file_dbs: list[Any] | None = None,
+        max_db_mb: int = 450,
+    ) -> None:
         self.db = db
-        self.files = db["files"]
+        self.file_dbs = file_dbs if file_dbs else [db]
+        self.file_collections = [fdb["files"] for fdb in self.file_dbs]
+        self.files = self.file_collections[0]
+        self.max_db_bytes = max(1, max_db_mb) * 1024 * 1024
+        self._shard_usage_cache: dict[int, tuple[int, float]] = {}
         self.channels = db["channels"]
         self.settings = db["settings"]
         self.index_jobs = db["index_jobs"]
@@ -21,12 +32,13 @@ class Database:
         self.premium_users = db["premium_users"]
 
     async def ensure_indexes(self) -> None:
-        await self.files.create_index("short_id", unique=True)
-        await self.files.create_index(
-            [("chat_id", ASCENDING), ("message_id", ASCENDING)], unique=True
-        )
-        await self.files.create_index([("message_date", DESCENDING)])
-        await self.files.create_index("category")
+        for col in self.file_collections:
+            await col.create_index("short_id", unique=True)
+            await col.create_index(
+                [("chat_id", ASCENDING), ("message_id", ASCENDING)], unique=True
+            )
+            await col.create_index([("message_date", DESCENDING)])
+            await col.create_index("category")
         await self.channels.create_index("chat_id", unique=True)
         await self.index_jobs.create_index("job_id", unique=True)
         await self.pending_deletes.create_index("delete_at")
@@ -34,41 +46,93 @@ class Database:
         await self.premium_users.create_index("user_id", unique=True)
         await self.premium_users.create_index("expires_at")
 
+    async def _get_shard_used_bytes(self, idx: int) -> int:
+        now_ts = time.monotonic()
+        cached = self._shard_usage_cache.get(idx)
+        if cached and cached[1] > now_ts:
+            return cached[0]
+        try:
+            stats = await self.file_dbs[idx].command("dbStats")
+            used = int(stats.get("dataSize", 0) or 0) + int(stats.get("indexSize", 0) or 0)
+        except Exception:
+            used = 0
+        self._shard_usage_cache[idx] = (used, now_ts + 60.0)
+        return used
+
+    async def _pick_write_collection(self) -> Any:
+        if len(self.file_collections) == 1:
+            return self.file_collections[0]
+        for idx, col in enumerate(self.file_collections):
+            used = await self._get_shard_used_bytes(idx)
+            if used < self.max_db_bytes:
+                return col
+        return self.file_collections[-1]
+
+    async def get_db_storage_stats(self) -> list[dict[str, Any]]:
+        results: list[dict[str, Any]] = []
+        for idx, fdb in enumerate(self.file_dbs):
+            try:
+                stats = await fdb.command("dbStats")
+                used = int(stats.get("dataSize", 0) or 0) + int(
+                    stats.get("indexSize", 0) or 0
+                )
+                objects = int(stats.get("objects", 0) or 0)
+            except Exception:
+                used = 0
+                objects = await self.file_collections[idx].count_documents({})
+            results.append(
+                {
+                    "index": idx + 1,
+                    "name": f"DB {idx + 1}",
+                    "objects": objects,
+                    "used_bytes": used,
+                    "max_bytes": 512 * 1024 * 1024,
+                }
+            )
+        return results
+
     async def upsert_file(self, doc: dict[str, Any]) -> tuple[str, bool]:
         now = datetime.now(timezone.utc)
-        existing = await self.files.find_one(
-            {"chat_id": doc["chat_id"], "message_id": doc["message_id"]},
-            {"short_id": 1},
+        found_results = await asyncio.gather(
+            *[
+                col.find_one(
+                    {"chat_id": doc["chat_id"], "message_id": doc["message_id"]},
+                    {"short_id": 1},
+                )
+                for col in self.file_collections
+            ]
         )
-        if existing:
-            short_id = existing["short_id"]
-            await self.files.update_one(
-                {"_id": existing["_id"]},
-                {
-                    "$set": {
-                        "channel_title": doc.get("channel_title"),
-                        "channel_username": doc.get("channel_username"),
-                        "file_id": doc["file_id"],
-                        "file_unique_id": doc.get("file_unique_id"),
-                        "file_name": doc["file_name"],
-                        "file_size": doc.get("file_size", 0),
-                        "mime_type": doc.get("mime_type"),
-                        "category": doc.get("category", "other"),
-                        "caption": doc.get("caption"),
-                        "direct_links": doc.get("direct_links", []),
-                        "quality": doc.get("quality"),
-                        "audio_tags": doc.get("audio_tags", []),
-                        "poster_url": doc.get("poster_url"),
-                        "backdrop_url": doc.get("backdrop_url"),
-                        "tmdb_title": doc.get("tmdb_title"),
-                        "tmdb_rating": doc.get("tmdb_rating"),
-                        "tmdb_overview": doc.get("tmdb_overview"),
-                        "message_date": doc.get("message_date", now),
-                    }
-                },
-            )
-            return short_id, False
+        for col, existing in zip(self.file_collections, found_results):
+            if existing:
+                short_id = existing["short_id"]
+                await col.update_one(
+                    {"_id": existing["_id"]},
+                    {
+                        "$set": {
+                            "channel_title": doc.get("channel_title"),
+                            "channel_username": doc.get("channel_username"),
+                            "file_id": doc["file_id"],
+                            "file_unique_id": doc.get("file_unique_id"),
+                            "file_name": doc["file_name"],
+                            "file_size": doc.get("file_size", 0),
+                            "mime_type": doc.get("mime_type"),
+                            "category": doc.get("category", "other"),
+                            "caption": doc.get("caption"),
+                            "direct_links": doc.get("direct_links", []),
+                            "quality": doc.get("quality"),
+                            "audio_tags": doc.get("audio_tags", []),
+                            "poster_url": doc.get("poster_url"),
+                            "backdrop_url": doc.get("backdrop_url"),
+                            "tmdb_title": doc.get("tmdb_title"),
+                            "tmdb_rating": doc.get("tmdb_rating"),
+                            "tmdb_overview": doc.get("tmdb_overview"),
+                            "message_date": doc.get("message_date", now),
+                        }
+                    },
+                )
+                return short_id, False
 
+        target_col = await self._pick_write_collection()
         short_id = secrets.token_urlsafe(6).replace("-", "x").replace("_", "y")
         payload = {
             "short_id": short_id,
@@ -97,10 +161,10 @@ class Database:
             "clicks": 0,
         }
         try:
-            await self.files.insert_one(payload)
+            await target_col.insert_one(payload)
             return short_id, True
         except DuplicateKeyError:
-            existing = await self.files.find_one(
+            existing = await target_col.find_one(
                 {"chat_id": doc["chat_id"], "message_id": doc["message_id"]},
                 {"short_id": 1},
             )
@@ -112,7 +176,13 @@ class Database:
         query: dict[str, Any] = {"short_id": short_id}
         if not include_hidden:
             query["hidden"] = {"$ne": True}
-        return await self.files.find_one(query, {"_id": 0})
+        docs = await asyncio.gather(
+            *[col.find_one(query, {"_id": 0}) for col in self.file_collections]
+        )
+        for doc in docs:
+            if doc is not None:
+                return doc
+        return None
 
     async def list_files(
         self,
@@ -146,38 +216,97 @@ class Database:
         elif sort == "largest":
             sort_spec = [("file_size", DESCENDING), ("message_date", DESCENDING)]
 
-        total = await self.files.count_documents(query)
+        if len(self.file_collections) == 1:
+            total = await self.file_collections[0].count_documents(query)
+            skip = max(page - 1, 0) * limit
+            cursor = (
+                self.file_collections[0]
+                .find(query, {"_id": 0})
+                .sort(sort_spec)
+                .skip(skip)
+                .limit(limit)
+            )
+            items = await cursor.to_list(length=limit)
+            return items, total
+
+        counts = await asyncio.gather(
+            *[col.count_documents(query) for col in self.file_collections]
+        )
+        total = sum(counts)
+        fetch_n = max(page, 1) * limit
+        shard_lists = await asyncio.gather(
+            *[
+                col.find(query, {"_id": 0})
+                .sort(sort_spec)
+                .limit(fetch_n)
+                .to_list(length=fetch_n)
+                for col in self.file_collections
+            ]
+        )
+        merged = [item for sub in shard_lists for item in sub]
+        if sort == "oldest":
+            merged.sort(key=lambda d: d.get("message_date") or datetime.min.replace(tzinfo=timezone.utc))
+        elif sort == "largest":
+            merged.sort(
+                key=lambda d: (
+                    d.get("file_size", 0) or 0,
+                    d.get("message_date") or datetime.min.replace(tzinfo=timezone.utc),
+                ),
+                reverse=True,
+            )
+        else:
+            merged.sort(
+                key=lambda d: d.get("message_date") or datetime.min.replace(tzinfo=timezone.utc),
+                reverse=True,
+            )
         skip = max(page - 1, 0) * limit
-        cursor = self.files.find(query, {"_id": 0}).sort(sort_spec).skip(skip).limit(limit)
-        items = await cursor.to_list(length=limit)
-        return items, total
+        return merged[skip : skip + limit], total
 
     async def increment_clicks(self, short_id: str) -> None:
-        await self.files.update_one({"short_id": short_id}, {"$inc": {"clicks": 1}})
+        await asyncio.gather(
+            *[
+                col.update_one({"short_id": short_id}, {"$inc": {"clicks": 1}})
+                for col in self.file_collections
+            ]
+        )
 
     async def update_file(
         self, short_id: str, updates: dict[str, Any]
     ) -> dict[str, Any] | None:
         clean = {k: v for k, v in updates.items() if v is not None}
         if clean:
-            await self.files.update_one({"short_id": short_id}, {"$set": clean})
+            await asyncio.gather(
+                *[
+                    col.update_one({"short_id": short_id}, {"$set": clean})
+                    for col in self.file_collections
+                ]
+            )
         return await self.get_file(short_id, include_hidden=True)
 
     async def delete_file(self, short_id: str) -> bool:
-        res = await self.files.delete_one({"short_id": short_id})
-        return res.deleted_count > 0
+        results = await asyncio.gather(
+            *[col.delete_one({"short_id": short_id}) for col in self.file_collections]
+        )
+        return any(res.deleted_count > 0 for res in results)
 
     async def delete_all_files(self) -> int:
-        res = await self.files.delete_many({})
-        return res.deleted_count
+        results = await asyncio.gather(
+            *[col.delete_many({}) for col in self.file_collections]
+        )
+        return sum(res.deleted_count for res in results)
 
     async def delete_files_by_channel(self, chat_id: int) -> int:
-        res = await self.files.delete_many({"chat_id": chat_id})
-        return res.deleted_count
+        results = await asyncio.gather(
+            *[col.delete_many({"chat_id": chat_id}) for col in self.file_collections]
+        )
+        return sum(res.deleted_count for res in results)
 
     async def get_stats(self) -> dict[str, Any]:
         public_filter = {"hidden": {"$ne": True}, "category": {"$ne": "adult"}}
-        total_files = await self.files.count_documents(public_filter)
+        counts = await asyncio.gather(
+            *[col.count_documents(public_filter) for col in self.file_collections]
+        )
+        total_files = sum(counts)
         pipeline = [
             {"$match": public_filter},
             {
@@ -190,10 +319,11 @@ class Database:
         ]
         by_category: dict[str, int] = {}
         total_size = 0
-        async for row in self.files.aggregate(pipeline):
-            cat = row["_id"] or "other"
-            by_category[cat] = row["count"]
-            total_size += row.get("size", 0) or 0
+        for col in self.file_collections:
+            async for row in col.aggregate(pipeline):
+                cat = row["_id"] or "other"
+                by_category[cat] = by_category.get(cat, 0) + row["count"]
+                total_size += row.get("size", 0) or 0
         return {
             "total_files": total_files,
             "total_size": total_size,
@@ -246,12 +376,24 @@ class Database:
         }
         if exclude_chat_ids:
             query["chat_id"] = {"$nin": exclude_chat_ids}
-        cursor = (
-            self.files.find(query, {"_id": 0})
-            .sort([("clicks", DESCENDING), ("message_date", DESCENDING)])
-            .limit(limit)
+        shard_lists = await asyncio.gather(
+            *[
+                col.find(query, {"_id": 0})
+                .sort([("clicks", DESCENDING), ("message_date", DESCENDING)])
+                .limit(limit)
+                .to_list(length=limit)
+                for col in self.file_collections
+            ]
         )
-        return await cursor.to_list(length=limit)
+        merged = [item for sub in shard_lists for item in sub]
+        merged.sort(
+            key=lambda d: (
+                d.get("clicks", 0) or 0,
+                d.get("message_date") or datetime.min.replace(tzinfo=timezone.utc),
+            ),
+            reverse=True,
+        )
+        return merged[:limit]
 
     async def upsert_bot_user(
         self, user_id: int, first_name: str | None = None, username: str | None = None

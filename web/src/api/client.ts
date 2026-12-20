@@ -273,6 +273,13 @@ export function adminGetOverview(adminKey: string): Promise<{
   premium_users: number;
   pending_deletes: number;
   bot_username: string;
+  databases?: Array<{
+    index: number;
+    name: string;
+    objects: number;
+    used_bytes: number;
+    max_bytes: number;
+  }>;
 }> {
   return request('/api/admin/overview', { headers: adminHeaders(adminKey) });
 }

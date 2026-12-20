@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     API_ID: int = 0
     API_HASH: str = ""
     MONGO_URI: str = "mongodb://localhost:27017"
+    MONGO_URIS: str = ""
+    MONGO_MAX_MB: int = 450
     MONGO_DB: str = "teleindex"
     ADMIN_IDS: str = ""
     ADMIN_API_KEY: str = ""
@@ -39,6 +41,15 @@ class Settings(BaseSettings):
         if not self.ALLOWED_ORIGINS.strip():
             return ["*"]
         return [item.strip() for item in self.ALLOWED_ORIGINS.split(",") if item.strip()]
+
+    @property
+    def all_mongo_uris(self) -> list[str]:
+        uris: list[str] = []
+        for raw in [self.MONGO_URI, *self.MONGO_URIS.split(",")]:
+            cleaned = raw.strip()
+            if cleaned and cleaned not in uris:
+                uris.append(cleaned)
+        return uris or ["mongodb://localhost:27017"]
 
 
 @lru_cache

@@ -12,6 +12,13 @@ export function LogsTab({ adminKey }: { adminKey: string }) {
     premium_users: number;
     pending_deletes: number;
     bot_username: string;
+    databases?: Array<{
+      index: number;
+      name: string;
+      objects: number;
+      used_bytes: number;
+      max_bytes: number;
+    }>;
   } | null>(null);
 
   const load = () => {
@@ -49,6 +56,35 @@ export function LogsTab({ adminKey }: { adminKey: string }) {
             <p className="text-[11px] text-slate-400">Pending Deletes</p>
             <p className="mt-1 text-lg font-bold text-sky-400">{overview.pending_deletes}</p>
           </div>
+        </div>
+      )}
+
+      {overview?.databases && overview.databases.length > 0 && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {overview.databases.map((d) => {
+            const pct = Math.min(100, Math.round((d.used_bytes / d.max_bytes) * 100));
+            return (
+              <div
+                key={d.index}
+                className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5"
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-white">{d.name}</span>
+                  <span className="text-slate-400">
+                    {formatBytes(d.used_bytes)} / {formatBytes(d.max_bytes)} ({d.objects} docs)
+                  </span>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className={`h-full transition-all ${
+                      pct >= 85 ? 'bg-rose-500' : 'bg-emerald-500'
+                    }`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

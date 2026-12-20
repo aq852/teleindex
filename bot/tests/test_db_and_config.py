@@ -148,3 +148,57 @@ def test_channel_and_backfill_validation():
 
     with pytest.raises(pydantic.ValidationError):
         ChannelIn(chat_id=-1001, title="BadURL", role="force_join", invite_link="javascript:alert(1)")
+
+
+@pytest.mark.asyncio
+async def test_multi_db_sharding_and_parallel_search():
+    client = AsyncMongoMockClient()
+    db1 = client["teleindex_shard1"]
+    db2 = client["teleindex_shard2"]
+    db = Database(db1, file_dbs=[db1, db2], max_db_mb=450)
+    await db.ensure_indexes()
+
+    now = datetime.now(timezone.utc)
+    # Put one older file directly in shard1 and one newer file in shard2
+    sid1, c1 = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 1,
+            "file_id": "f1",
+            "file_unique_id": "u1",
+            "file_name": "Older.2025.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": now - timedelta(hours=5),
+        }
+    )
+    assert c1 is True
+
+    # Simulate shard1 being full -> next insert must land in shard2
+    db._shard_usage_cache[0] = (999 * 1024 * 1024, now.timestamp() + 3600)
+    sid2, c2 = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 2,
+            "file_id": "f2",
+            "file_unique_id": "u2",
+            "file_name": "Newer.2026.mkv",
+            "file_size": 2000,
+            "category": "video",
+            "message_date": now,
+        }
+    )
+    assert c2 is True
+    assert await db2["files"].count_documents({"short_id": sid2}) == 1
+
+    # Parallel search & merge sorts newest first across both shards
+    items, total = await db.list_files(page=1, limit=10, sort="newest")
+    assert total == 2
+    assert [i["short_id"] for i in items] == [sid2, sid1]
+
+    # get_file, increment_clicks, and delete_file work seamlessly across shard2
+    await db.increment_clicks(sid2)
+    doc2 = await db.get_file(sid2)
+    assert doc2 is not None and doc2["clicks"] == 1
+    assert await db.delete_file(sid2) is True
+    assert await db.get_file(sid2) is None

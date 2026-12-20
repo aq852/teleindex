@@ -314,22 +314,23 @@ def create_api_app(
             sync_state["updated"] = 0
             sync_state["checked"] = 0
             try:
-                cursor = db.files.find(
-                    {"poster_url": {"$in": [None, ""]}, "category": {"$ne": "adult"}},
-                    {"short_id": 1, "file_name": 1},
-                )
-                extra_words = [
-                    w.strip() for w in (gs.get("clean_words") or "").split(",") if w.strip()
-                ]
-                async for doc in cursor:
-                    sync_state["checked"] += 1
-                    meta = await fetch_tmdb_metadata(
-                        doc["file_name"], tmdb_key, extra_words=extra_words
+                for col in db.file_collections:
+                    cursor = col.find(
+                        {"poster_url": {"$in": [None, ""]}, "category": {"$ne": "adult"}},
+                        {"short_id": 1, "file_name": 1},
                     )
-                    if meta and meta.get("poster_url"):
-                        await db.update_file(doc["short_id"], meta)
-                        sync_state["updated"] += 1
-                    await asyncio.sleep(0.05)
+                    extra_words = [
+                        w.strip() for w in (gs.get("clean_words") or "").split(",") if w.strip()
+                    ]
+                    async for doc in cursor:
+                        sync_state["checked"] += 1
+                        meta = await fetch_tmdb_metadata(
+                            doc["file_name"], tmdb_key, extra_words=extra_words
+                        )
+                        if meta and meta.get("poster_url"):
+                            await db.update_file(doc["short_id"], meta)
+                            sync_state["updated"] += 1
+                        await asyncio.sleep(0.05)
             finally:
                 sync_state["running"] = False
 
@@ -350,6 +351,7 @@ def create_api_app(
             "premium_users": len(await db.list_premium_users()),
             "pending_deletes": await db.count_pending_deletes(),
             "bot_username": bot_username,
+            "databases": await db.get_db_storage_stats(),
         }
 
     @app.delete("/api/admin/files", dependencies=[Depends(require_admin)])
