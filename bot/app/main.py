@@ -1,0 +1,82 @@
+import asyncio
+import logging
+from pathlib import Path
+
+import uvicorn
+from hydrogram import Client
+from motor.motor_asyncio import AsyncIOMotorClient
+
+from app.api import create_api_app
+from app.auto_delete import auto_delete_loop
+from app.backfill import BackfillManager
+from app.bot_handlers import register_handlers
+from app.config import get_settings
+from app.db import Database
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("teleindex")
+
+
+async def run() -> None:
+    settings = get_settings()
+    mongo = AsyncIOMotorClient(settings.MONGO_URI)
+    db = Database(mongo[settings.MONGO_DB])
+    await db.ensure_indexes()
+
+    bot_username = ""
+    tg_client = None
+    backfill_manager = None
+    delete_task = None
+
+    if settings.BOT_TOKEN and settings.API_ID and settings.API_HASH:
+        tg_client = Client(
+            name=settings.SESSION_NAME,
+            api_id=settings.API_ID,
+            api_hash=settings.API_HASH,
+            bot_token=settings.BOT_TOKEN,
+            in_memory=True,
+        )
+        backfill_manager = BackfillManager(tg_client, db)
+        register_handlers(tg_client, db, settings, backfill_manager)
+        await tg_client.start()
+        me = await tg_client.get_me()
+        bot_username = me.username or ""
+        logger.info("Telegram bot started as @%s", bot_username)
+        delete_task = asyncio.create_task(auto_delete_loop(tg_client, db))
+    else:
+        logger.warning(
+            "BOT_TOKEN/API_ID/API_HASH not set — running FastAPI in API-only mode."
+        )
+
+    static_dir = Path(__file__).resolve().parents[2] / "web" / "dist"
+    api_app = create_api_app(
+        db=db,
+        settings=settings,
+        backfill_manager=backfill_manager,
+        bot_username=bot_username,
+        static_dir=static_dir if static_dir.is_dir() else None,
+    )
+
+    config = uvicorn.Config(
+        api_app,
+        host="0.0.0.0",
+        port=settings.PORT,
+        log_level="info",
+    )
+    server = uvicorn.Server(config)
+
+    try:
+        await server.serve()
+    finally:
+        if delete_task:
+            delete_task.cancel()
+        if tg_client:
+            await tg_client.stop()
+        mongo.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(run())

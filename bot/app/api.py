@@ -1,0 +1,189 @@
+import hmac
+from pathlib import Path
+from typing import Any
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.config import Settings
+from app.db import Database
+from app.extractor import build_channel_link
+from app.models import BackfillIn, ChannelIn, FileUpdateIn, SettingsUpdateIn
+
+
+def _enrich_file(doc: dict[str, Any], bot_username: str) -> dict[str, Any]:
+    out = {k: v for k, v in doc.items() if k not in ("file_id", "file_unique_id")}
+    bot_user = bot_username.lstrip("@")
+    out["bot_link"] = (
+        f"https://t.me/{bot_user}?start=file_{doc['short_id']}" if bot_user else ""
+    )
+    out["channel_link"] = build_channel_link(
+        doc["chat_id"], doc["message_id"], doc.get("channel_username")
+    )
+    return out
+
+
+def create_api_app(
+    db: Database,
+    settings: Settings,
+    backfill_manager: Any,
+    bot_username: str = "",
+    static_dir: Path | None = None,
+) -> FastAPI:
+    """Create FastAPI app with public portal APIs, admin APIs, and optional SPA serving."""
+    app = FastAPI(title="TeleIndex API", version="1.0.0")
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins_list,
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    async def require_admin(
+        x_admin_key: str | None = Header(default=None, alias="X-Admin-Key")
+    ) -> None:
+        if not x_admin_key or not hmac.compare_digest(
+            x_admin_key, settings.ADMIN_API_KEY
+        ):
+            raise HTTPException(status_code=401, detail="Invalid admin key")
+
+    @app.get("/api/health")
+    async def health() -> dict[str, Any]:
+        return {"status": "ok", "bot_username": bot_username}
+
+    @app.get("/api/public-config")
+    async def public_config() -> dict[str, Any]:
+        gs = await db.get_global_settings()
+        return {
+            "site_title": gs.get("site_title", "TeleIndex"),
+            "site_subtitle": gs.get(
+                "site_subtitle", "Fast, searchable Telegram file archive"
+            ),
+            "auto_delete_seconds": gs.get("auto_delete_seconds", 300),
+            "bot_username": bot_username,
+        }
+
+    @app.get("/api/files")
+    async def list_files(
+        page: int = Query(default=1, ge=1),
+        limit: int = Query(default=24, ge=1, le=100),
+        q: str | None = Query(default=None),
+        category: str | None = Query(default=None),
+        sort: str = Query(default="newest", pattern="^(newest|oldest|largest)$"),
+    ) -> dict[str, Any]:
+        items, total = await db.list_files(
+            page=page, limit=limit, q=q, category=category, sort=sort
+        )
+        return {
+            "items": [_enrich_file(item, bot_username) for item in items],
+            "total": total,
+            "page": page,
+            "limit": limit,
+        }
+
+    @app.get("/api/files/{short_id}")
+    async def get_file(short_id: str) -> dict[str, Any]:
+        doc = await db.get_file(short_id, include_hidden=False)
+        if not doc:
+            raise HTTPException(status_code=404, detail="File not found")
+        return _enrich_file(doc, bot_username)
+
+    @app.get("/api/stats")
+    async def get_stats() -> dict[str, Any]:
+        return await db.get_stats()
+
+    # --- Admin Routes ---
+
+    @app.get("/api/admin/channels", dependencies=[Depends(require_admin)])
+    async def admin_list_channels() -> list[dict[str, Any]]:
+        return await db.list_channels()
+
+    @app.post("/api/admin/channels", dependencies=[Depends(require_admin)])
+    async def admin_add_channel(payload: ChannelIn) -> dict[str, Any]:
+        return await db.upsert_channel(payload.model_dump())
+
+    @app.delete("/api/admin/channels/{chat_id}", dependencies=[Depends(require_admin)])
+    async def admin_delete_channel(chat_id: int) -> dict[str, bool]:
+        deleted = await db.delete_channel(chat_id)
+        return {"deleted": deleted}
+
+    @app.post("/api/admin/backfill", dependencies=[Depends(require_admin)])
+    async def admin_start_backfill(payload: BackfillIn) -> dict[str, str]:
+        if backfill_manager is None:
+            raise HTTPException(status_code=503, detail="Bot client unavailable")
+        job_id = await backfill_manager.start_job(
+            chat_id=payload.chat_id,
+            end_msg_id=payload.end_msg_id,
+            start_msg_id=payload.start_msg_id,
+        )
+        return {"job_id": job_id}
+
+    @app.get("/api/admin/jobs", dependencies=[Depends(require_admin)])
+    async def admin_list_jobs() -> list[dict[str, Any]]:
+        return await db.list_jobs()
+
+    @app.post("/api/admin/jobs/{job_id}/cancel", dependencies=[Depends(require_admin)])
+    async def admin_cancel_job(job_id: str) -> dict[str, bool]:
+        if backfill_manager is None:
+            raise HTTPException(status_code=503, detail="Bot client unavailable")
+        cancelled = await backfill_manager.cancel_job(job_id)
+        return {"cancelled": cancelled}
+
+    @app.patch("/api/admin/settings", dependencies=[Depends(require_admin)])
+    async def admin_update_settings(payload: SettingsUpdateIn) -> dict[str, Any]:
+        return await db.update_global_settings(payload.model_dump())
+
+    @app.get("/api/admin/files", dependencies=[Depends(require_admin)])
+    async def admin_list_files(
+        page: int = Query(default=1, ge=1),
+        limit: int = Query(default=24, ge=1, le=100),
+        q: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        items, total = await db.list_files(
+            page=page, limit=limit, q=q, include_hidden=True
+        )
+        return {
+            "items": [_enrich_file(item, bot_username) for item in items],
+            "total": total,
+            "page": page,
+            "limit": limit,
+        }
+
+    @app.patch("/api/admin/files/{short_id}", dependencies=[Depends(require_admin)])
+    async def admin_update_file(short_id: str, payload: FileUpdateIn) -> dict[str, Any]:
+        updated = await db.update_file(short_id, payload.model_dump())
+        if not updated:
+            raise HTTPException(status_code=404, detail="File not found")
+        return _enrich_file(updated, bot_username)
+
+    @app.delete("/api/admin/files/{short_id}", dependencies=[Depends(require_admin)])
+    async def admin_delete_file(short_id: str) -> dict[str, bool]:
+        deleted = await db.delete_file(short_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="File not found")
+        return {"deleted": True}
+
+    # Optional SPA static hosting (Koyeb All-in-One mode)
+    if static_dir and static_dir.is_dir():
+        assets_dir = static_dir / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+        index_file = static_dir / "index.html"
+
+        @app.get("/{full_path:path}")
+        async def spa_fallback(full_path: str) -> FileResponse:
+            candidate = (static_dir / full_path).resolve()
+            if (
+                full_path
+                and candidate.is_file()
+                and str(candidate).startswith(str(static_dir.resolve()))
+            ):
+                return FileResponse(candidate)
+            return FileResponse(index_file)
+
+    return app
