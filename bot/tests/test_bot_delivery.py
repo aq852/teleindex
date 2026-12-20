@@ -569,3 +569,21 @@ async def test_redeem_codes_ban_and_maintenance():
     tg_admin = FakeClient()
     await handle_file_delivery(tg_admin, db, user_id=999, reply_target=999, short_id=sid, admin_ids={999})
     assert len(tg_admin.copied) == 1
+
+
+@pytest.mark.asyncio
+async def test_sync_bot_commands_sets_user_and_admin_menus():
+    from app.bot_handlers import sync_bot_commands
+
+    calls: list[tuple[list[str], object]] = []
+
+    class CmdClient:
+        async def set_bot_commands(self, commands, scope=None):
+            calls.append(([c.command for c in commands], scope))
+
+    await sync_bot_commands(CmdClient(), admin_ids={111})
+    assert len(calls) == 2
+    assert calls[0][0] == ["start", "search", "redeem", "myplan"]
+    assert calls[0][1] is None
+    assert "broadcast" in calls[1][0] and "gencode" in calls[1][0]
+    assert calls[1][1] is not None

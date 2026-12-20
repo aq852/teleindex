@@ -9,7 +9,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from app.api import create_api_app, install_log_buffer
 from app.auto_delete import auto_delete_loop
 from app.backfill import BackfillManager
-from app.bot_handlers import register_handlers
+from app.bot_handlers import register_handlers, sync_bot_commands
 from app.config import get_settings
 from app.db import Database
 from app.digest import daily_digest_loop
@@ -55,6 +55,7 @@ async def run() -> None:
         me = await tg_client.get_me()
         bot_username = me.username or ""
         logger.info("Telegram bot started as @%s", bot_username)
+        await sync_bot_commands(tg_client, settings.admin_id_set)
         delete_task = asyncio.create_task(auto_delete_loop(tg_client, db))
         digest_task = asyncio.create_task(daily_digest_loop(tg_client, db, settings))
     else:

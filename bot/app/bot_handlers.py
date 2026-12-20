@@ -9,7 +9,12 @@ from urllib.parse import quote_plus
 
 import httpx
 from hydrogram import filters
-from hydrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from hydrogram.types import (
+    BotCommand,
+    BotCommandScopeChat,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+)
 
 from app.config import Settings
 from app.db import Database
@@ -97,6 +102,37 @@ async def check_force_join(
             missing.append(ch)
 
     return missing
+
+
+async def sync_bot_commands(client: Any, admin_ids: set[int] | None = None) -> None:
+    """Auto-register user and admin bot command menus with Telegram."""
+    user_cmds = [
+        BotCommand("start", "Start bot & open portal"),
+        BotCommand("search", "Search indexed movies & files"),
+        BotCommand("redeem", "Activate a VIP redeem code"),
+        BotCommand("myplan", "Check your VIP status & expiry"),
+    ]
+    admin_cmds = user_cmds + [
+        BotCommand("stats", "View 24h/7d user & file stats"),
+        BotCommand("broadcast", "Broadcast message or post to all users"),
+        BotCommand("digest", "Post today's new additions digest"),
+        BotCommand("gencode", "Generate VIP redeem codes"),
+        BotCommand("addpremium", "Grant VIP to a user ID"),
+        BotCommand("removepremium", "Remove VIP from a user ID"),
+        BotCommand("ban", "Ban a user ID"),
+        BotCommand("unban", "Unban a user ID"),
+        BotCommand("maintenance", "Toggle maintenance mode (on/off)"),
+        BotCommand("index", "Backfill/scan a channel"),
+    ]
+    try:
+        await client.set_bot_commands(user_cmds)
+    except Exception as exc:
+        logger.warning("Failed to set default bot commands: %s", exc)
+    for uid in admin_ids or set():
+        try:
+            await client.set_bot_commands(admin_cmds, scope=BotCommandScopeChat(chat_id=uid))
+        except Exception as exc:
+            logger.debug("Could not set admin commands for %s: %s", uid, exc)
 
 
 async def check_user_access(
