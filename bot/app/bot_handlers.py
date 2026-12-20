@@ -188,7 +188,7 @@ def register_handlers(
         )
 
     @app.on_message(
-        filters.channel
+        (filters.channel | filters.group)
         & (
             filters.document
             | filters.video
@@ -205,4 +205,11 @@ def register_handlers(
             return
         meta = extract_file_metadata(message)
         if meta:
-            await db.upsert_file(meta)
+            short_id, created = await db.upsert_file(meta)
+            logger.info(
+                "Auto-indexed file %s (short_id=%s, created=%s) from chat %s",
+                meta.get("file_name"),
+                short_id,
+                created,
+                message.chat.id,
+            )
