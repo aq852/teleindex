@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Bookmark,
   Clock,
   Crown,
   ExternalLink,
@@ -15,6 +16,7 @@ import { FileCard } from '../components/FileCard';
 import type { FileItem, PublicConfig } from '../types';
 import { formatBytes } from '../utils/format';
 import { groupFilesByTitle, parseFileTitle, type GroupedFileItem } from '../utils/titleGroup';
+import { isWatchlisted, toggleWatchlistId } from '../utils/watchlist';
 
 interface FileDetailPageProps {
   shortId: string;
@@ -36,6 +38,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
   const vipUserId = localStorage.getItem('teleindex_vip_uid') || null;
   const [loading, setLoading] = useState(!initialGroup);
   const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState(() => isWatchlisted(shortId));
   const [suggestions, setSuggestions] = useState<GroupedFileItem[]>([]);
 
   useEffect(() => {
@@ -201,13 +204,29 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
             <ArrowLeft className="h-4 w-4" />
             All Files
           </button>
-          <button
-            onClick={handleShare}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900"
-          >
-            <Share2 className="h-3.5 w-3.5" />
-            {copied ? 'Link Copied!' : 'Share'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                toggleWatchlistId(group.primary.short_id);
+                setSaved((s) => !s);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                saved
+                  ? 'border-rose-500/40 bg-rose-600 text-white'
+                  : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-900'
+              }`}
+            >
+              <Bookmark className={`h-3.5 w-3.5 ${saved ? 'fill-current' : ''}`} />
+              {saved ? 'Saved' : 'Save'}
+            </button>
+            <button
+              onClick={handleShare}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-900"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              {copied ? 'Link Copied!' : 'Share'}
+            </button>
+          </div>
         </div>
       </header>
 

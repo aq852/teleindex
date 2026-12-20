@@ -126,10 +126,64 @@ async def handle_file_delivery(
         await db.add_pending_delete(user_id, sent.id, delete_at)
 
 
+def _extract_group_username(url: str) -> str | None:
+    if not url:
+        return None
+    cleaned = url.strip().rstrip("/")
+    if "t.me/" in cleaned:
+        part = cleaned.split("t.me/", 1)[1].split("/", 1)[0].lstrip("@").lower()
+        if part and not part.startswith("+"):
+            return part
+    return None
+
+
+async def handle_request_group_message(
+    db: Database, settings: Settings, message: Any
+) -> bool:
+    """Auto-reply in the configured request group if requested file already exists."""
+    text = (getattr(message, "text", None) or "").strip()
+    if not text or text.startswith("/") or len(text) < 3 or len(text) > 80:
+        return False
+    if getattr(message, "from_user", None) and getattr(message.from_user, "is_bot", False):
+        return False
+
+    gs = await db.get_global_settings()
+    req_username = _extract_group_username(gs.get("request_group_url") or "")
+    chat_username = (getattr(getattr(message, "chat", None), "username", None) or "").lstrip("@").lower()
+    if not req_username or chat_username != req_username:
+        return False
+
+    items, _ = await db.list_files(page=1, limit=3, q=text)
+    if not items:
+        return False
+
+    web_url = (gs.get("web_url") or settings.WEB_URL or "").strip().rstrip("/")
+    kb = []
+    for item in items:
+        label = item["file_name"][:45]
+        if web_url:
+            kb.append([InlineKeyboardButton(label, url=f"{web_url}/file/{item['short_id']}")])
+        elif item.get("category") == "direct_link" and item.get("direct_links"):
+            kb.append([InlineKeyboardButton(label, url=item["direct_links"][0]["url"])])
+
+    if not kb:
+        return False
+
+    await message.reply_text(
+        f"Already available for **{text}**:",
+        reply_markup=InlineKeyboardMarkup(kb),
+    )
+    return True
+
+
 def register_handlers(
     app: Any, db: Database, settings: Settings, backfill_manager: Any
 ) -> None:
     """Attach Hydrogram bot handlers for indexing, /start delivery, and /index."""
+
+    @app.on_message(filters.group & filters.text)
+    async def on_group_request(client: Any, message: Any) -> None:
+        await handle_request_group_message(db, settings, message)
 
     @app.on_message(filters.command("start") & filters.private)
     async def on_start(client: Any, message: Any) -> None:
@@ -167,6 +221,10 @@ def register_handlers(
             welcome_text,
             reply_markup=InlineKeyboardMarkup(kb) if kb else None,
         )
+
+    @app.on_message(filters.group & filters.text)
+    async def on_group_request(client: Any, message: Any) -> None:
+        await handle_request_group_message(db, settings, message)
 
     @app.on_message(filters.command("search") & filters.private)
     async def on_search(client: Any, message: Any) -> None:
@@ -222,6 +280,10 @@ def register_handlers(
             short_id,
         )
 
+    @app.on_message(filters.group & filters.text)
+    async def on_group_request(client: Any, message: Any) -> None:
+        await handle_request_group_message(db, settings, message)
+
     @app.on_message(filters.command("myplan") & filters.private)
     async def on_myplan_cmd(client: Any, message: Any) -> None:
         if not message.from_user:
@@ -236,6 +298,10 @@ def register_handlers(
             await message.reply_text(
                 f"You are on the **Free** plan.\nYour User ID: `{message.from_user.id}`"
             )
+
+    @app.on_message(filters.group & filters.text)
+    async def on_group_request(client: Any, message: Any) -> None:
+        await handle_request_group_message(db, settings, message)
 
     @app.on_message(filters.command("addpremium") & filters.private)
     async def on_addpremium_cmd(client: Any, message: Any) -> None:
@@ -252,6 +318,10 @@ def register_handlers(
         exp = doc["expires_at"].strftime("%Y-%m-%d %H:%M UTC")
         await message.reply_text(f"Added Premium for `{uid}` ({days} days). Expires: `{exp}`")
 
+    @app.on_message(filters.group & filters.text)
+    async def on_group_request(client: Any, message: Any) -> None:
+        await handle_request_group_message(db, settings, message)
+
     @app.on_message(filters.command("removepremium") & filters.private)
     async def on_removepremium_cmd(client: Any, message: Any) -> None:
         if not message.from_user or message.from_user.id not in settings.admin_id_set:
@@ -267,6 +337,10 @@ def register_handlers(
             f"Removed Premium for `{uid}`." if removed else f"`{uid}` was not a Premium user."
         )
 
+    @app.on_message(filters.group & filters.text)
+    async def on_group_request(client: Any, message: Any) -> None:
+        await handle_request_group_message(db, settings, message)
+
     @app.on_message(filters.command("stats") & filters.private)
     async def on_stats_cmd(client: Any, message: Any) -> None:
         if not message.from_user or message.from_user.id not in settings.admin_id_set:
@@ -281,6 +355,10 @@ def register_handlers(
             f"- Total Size: `{size_gb:.2f} GB`\n"
             f"- Bot Users: `{users_count}`"
         )
+
+    @app.on_message(filters.group & filters.text)
+    async def on_group_request(client: Any, message: Any) -> None:
+        await handle_request_group_message(db, settings, message)
 
     @app.on_message(filters.command("broadcast") & filters.private)
     async def on_broadcast_cmd(client: Any, message: Any) -> None:
@@ -311,6 +389,10 @@ def register_handlers(
                 failed += 1
             await asyncio.sleep(0.05)
         await status_msg.edit_text(f"Broadcast finished! Sent: `{sent}`, Failed: `{failed}`")
+
+    @app.on_message(filters.group & filters.text)
+    async def on_group_request(client: Any, message: Any) -> None:
+        await handle_request_group_message(db, settings, message)
 
     @app.on_message(filters.command("index") & filters.private)
     async def on_index_cmd(client: Any, message: Any) -> None:
@@ -346,6 +428,10 @@ def register_handlers(
         await message.reply_text(
             f"Backfill started! Job ID: `{job_id}` (scanning 1..{end_msg_id})."
         )
+
+    @app.on_message(filters.group & filters.text)
+    async def on_group_request(client: Any, message: Any) -> None:
+        await handle_request_group_message(db, settings, message)
 
     @app.on_message(
         (filters.channel | filters.group)

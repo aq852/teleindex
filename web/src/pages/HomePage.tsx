@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Bookmark,
+  Clapperboard,
   Crown,
   Database as DbIcon,
+  Film,
   Flame,
   LayoutGrid,
   List,
@@ -9,6 +12,7 @@ import {
   Moon,
   Search,
   Settings,
+  Star,
   Sun,
 } from 'lucide-react';
 import {
@@ -23,9 +27,11 @@ import type { FileItem, PublicConfig, StatsResponse } from '../types';
 import { formatBytes } from '../utils/format';
 import { groupFilesByTime } from '../utils/timeGroup';
 import { groupFilesByTitle, type GroupedFileItem } from '../utils/titleGroup';
+import { getWatchlistIds, toggleWatchlistId } from '../utils/watchlist';
 
 const CATEGORIES = [
   { id: 'all', label: 'All' },
+  { id: 'saved', label: 'Saved' },
   { id: 'video', label: 'Video' },
   { id: 'document', label: 'Document' },
   { id: 'archive', label: 'Archive' },
@@ -48,7 +54,7 @@ interface HomePageProps {
 export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: HomePageProps) {
   const [config, setConfig] = useState<PublicConfig>({
     site_title: 'TeleIndex',
-    site_subtitle: 'Fast, searchable Telegram file archive',
+    site_subtitle: '',
     auto_delete_seconds: 300,
     bot_username: '',
     request_group_url: 'https://t.me/aksearch',
@@ -72,6 +78,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
     () => localStorage.getItem('teleindex_vip_uid') || ''
   );
   const [isVip, setIsVip] = useState(false);
+  const [watchlistIds, setWatchlistIds] = useState<string[]>(() => getWatchlistIds());
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -105,11 +112,12 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   useEffect(() => {
     let active = true;
     setLoading(true);
+    const apiCat = category === 'saved' ? 'all' : category;
     fetchFiles({
       page,
       limit: 60,
       q: effectiveQuery,
-      category,
+      category: apiCat,
       sort,
       userId: vipUserId || null,
     })
@@ -130,6 +138,10 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
       active = false;
     };
   }, [page, effectiveQuery, category, sort, vipUserId]);
+
+  const handleToggleBookmark = (shortId: string) => {
+    setWatchlistIds(toggleWatchlistId(shortId));
+  };
 
   const handleVipClick = async () => {
     const entered = window.prompt(
@@ -159,7 +171,13 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
     }
   };
 
-  const groupedByTitle = useMemo(() => groupFilesByTitle(files), [files]);
+  const visibleFiles = useMemo(() => {
+    if (category !== 'saved') return files;
+    const set = new Set(watchlistIds);
+    return files.filter((f) => set.has(f.short_id));
+  }, [files, category, watchlistIds]);
+
+  const groupedByTitle = useMemo(() => groupFilesByTitle(visibleFiles), [visibleFiles]);
   const trendingGrouped = useMemo(() => groupFilesByTitle(trending), [trending]);
   const requestUrl = config.request_group_url || 'https://t.me/aksearch';
   const groups =
@@ -169,21 +187,28 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   const totalPages = Math.max(1, Math.ceil(total / 60));
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
-      <header className="border-b border-slate-200 bg-white/80 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/80">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              {config.site_title}
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {config.site_subtitle}
-            </p>
-          </div>
+    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-[#09090b] dark:text-zinc-100">
+      <header className="border-b border-slate-200 bg-white/85 backdrop-blur-md dark:border-zinc-800/80 dark:bg-[#09090b]/90">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-600 text-white shadow-sm shadow-rose-600/30">
+              <Clapperboard className="h-4 w-4" />
+            </div>
+            <h1 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+              {config.site_title === 'TeleIndex' ? (
+                <>
+                  TELE <span className="text-rose-500">INDEX</span>
+                </>
+              ) : (
+                config.site_title
+              )}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2">
             {stats && (
-              <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-100/70 px-3 py-1 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 sm:flex">
-                <DbIcon className="h-3.5 w-3.5 text-sky-500" />
+              <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-100/70 px-3 py-1 text-xs font-medium text-slate-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 sm:flex">
+                <DbIcon className="h-3.5 w-3.5 text-rose-500" />
                 <span>{stats.total_files} files</span>
                 <span>•</span>
                 <span>{formatBytes(stats.total_size)}</span>
@@ -193,10 +218,10 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
               <button
                 onClick={handleVipClick}
                 title={isVip ? 'VIP Active' : 'Unlock VIP Premium'}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
                   isVip
                     ? 'border-amber-500/40 bg-amber-500/20 text-amber-400'
-                    : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900'
+                    : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-900'
                 }`}
               >
                 <Crown className="h-3.5 w-3.5 text-amber-400" />
@@ -207,7 +232,8 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
               href={requestUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-sky-500"
+              title="Request File"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
             >
               <MessageSquarePlus className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Request</span>
@@ -215,33 +241,33 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
             <button
               onClick={onToggleDark}
               title="Toggle theme"
-              className="rounded-xl border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-900"
+              className="rounded-xl border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-900"
             >
               {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
             <button
               onClick={onOpenAdmin}
               title="Admin Panel"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-900"
             >
               <Settings className="h-3.5 w-3.5" />
-              Admin
+              <span className="hidden sm:inline">Admin</span>
             </button>
           </div>
         </div>
       </header>
 
-      <div className="sticky top-0 z-30 border-b border-slate-200 bg-slate-50/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="sticky top-0 z-30 border-b border-slate-200 bg-slate-50/90 backdrop-blur-md dark:border-zinc-800/80 dark:bg-[#09090b]/90">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-4 py-2.5 sm:px-6">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
               <input
                 type="text"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search indexed files by name or caption..."
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 dark:border-slate-800 dark:bg-slate-900"
+                placeholder="Search movies, series, files..."
+                className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-10 pr-4 text-sm outline-none transition focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 dark:border-zinc-800 dark:bg-zinc-900"
               />
             </div>
 
@@ -252,7 +278,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                   setPage(1);
                   setQualityFilter(e.target.value);
                 }}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium outline-none dark:border-slate-800 dark:bg-slate-900"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium outline-none dark:border-zinc-800 dark:bg-zinc-900"
               >
                 {QUALITIES.map((qual) => (
                   <option key={qual} value={qual}>
@@ -267,20 +293,20 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                   setPage(1);
                   setSort(e.target.value as 'newest' | 'oldest' | 'largest');
                 }}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium outline-none dark:border-slate-800 dark:bg-slate-900"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium outline-none dark:border-zinc-800 dark:bg-zinc-900"
               >
                 <option value="newest">Newest First</option>
                 <option value="oldest">Oldest First</option>
                 <option value="largest">Largest Size</option>
               </select>
 
-              <div className="flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex rounded-xl border border-slate-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900">
                 <button
                   onClick={() => setViewMode('grid')}
                   className={`rounded-lg p-1.5 ${
                     viewMode === 'grid'
-                      ? 'bg-sky-600 text-white'
-                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                      ? 'bg-rose-600 text-white'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   <LayoutGrid className="h-4 w-4" />
@@ -289,8 +315,8 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                   onClick={() => setViewMode('list')}
                   className={`rounded-lg p-1.5 ${
                     viewMode === 'list'
-                      ? 'bg-sky-600 text-white'
-                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                      ? 'bg-rose-600 text-white'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   <List className="h-4 w-4" />
@@ -299,7 +325,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
             </div>
           </div>
 
-          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
             {CATEGORIES.map((cat) => (
               <button
                 key={cat.id}
@@ -315,93 +341,116 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                   setPage(1);
                   setCategory(cat.id);
                 }}
-                className={`shrink-0 rounded-full px-3.5 py-1 text-xs font-medium transition ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-1 text-xs font-medium transition ${
                   category === cat.id
-                    ? 'bg-sky-600 text-white'
-                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                    ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/30'
+                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
                 }`}
               >
-                {cat.label}
+                {cat.id === 'saved' && <Bookmark className="h-3 w-3" />}
+                {cat.id === 'saved' ? `Saved (${watchlistIds.length})` : cat.label}
               </button>
             ))}
           </div>
         </div>
       </div>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, idx) => (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            {Array.from({ length: 12 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/50"
+                className="aspect-[2/3] animate-pulse rounded-2xl border border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/60"
               />
             ))}
           </div>
         ) : groupedByTitle.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 py-16 text-center dark:border-slate-800">
-            <p className="text-base font-medium text-slate-600 dark:text-slate-300">
-              No files found
+          <div className="rounded-2xl border border-dashed border-slate-300 py-16 text-center dark:border-zinc-800">
+            <p className="text-base font-medium text-slate-600 dark:text-zinc-300">
+              {category === 'saved' ? 'Your watchlist is empty' : 'No files found'}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Try a different search term or filter, or request this file in our group.
+            <p className="mt-1 text-xs text-zinc-500">
+              {category === 'saved'
+                ? 'Tap the bookmark icon on any card to save it here.'
+                : 'Try a different search term or request this file in our group.'}
             </p>
-            {config.premium_channel_enabled && (
-              <button
-                onClick={handleVipClick}
-                title={isVip ? 'VIP Active' : 'Unlock VIP Premium'}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                  isVip
-                    ? 'border-amber-500/40 bg-amber-500/20 text-amber-400'
-                    : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900'
-                }`}
+            {category !== 'saved' && (
+              <a
+                href={requestUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
               >
-                <Crown className="h-3.5 w-3.5 text-amber-400" />
-                <span className="hidden sm:inline">{isVip ? 'VIP Active' : 'VIP'}</span>
-              </button>
+                <MessageSquarePlus className="h-4 w-4" />
+                Request in Telegram Group
+              </a>
             )}
-            <a
-              href={requestUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-500"
-            >
-              <MessageSquarePlus className="h-4 w-4" />
-              Request in Telegram Group
-            </a>
           </div>
         ) : (
-          <div className="space-y-8">
+          <div className="space-y-7">
             {page === 1 && !effectiveQuery && category === 'all' && trendingGrouped.length > 0 && (
               <section>
-                <div className="mb-3 flex items-center gap-2">
-                  <Flame className="h-4 w-4 text-amber-400" />
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-400">
+                <div className="mb-2.5 flex items-center gap-2">
+                  <Flame className="h-3.5 w-3.5 text-rose-500" />
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                     Trending Now
                   </h2>
-                  <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
                 </div>
-                <div className="no-scrollbar flex gap-3 overflow-x-auto pb-2">
-                  {trendingGrouped.slice(0, 8).map((item) => (
-                    <div key={`trend-${item.groupKey}`} className="w-44 shrink-0">
-                      <FileCard group={item} viewMode="grid" onSelect={onOpenFile} />
-                    </div>
+                <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
+                  {trendingGrouped.slice(0, 10).map((item) => (
+                    <button
+                      key={`trend-${item.groupKey}`}
+                      onClick={() => onOpenFile(item)}
+                      className="flex w-60 shrink-0 items-center gap-3 rounded-xl border border-slate-200 bg-white p-2 text-left transition hover:border-rose-500/60 dark:border-zinc-800 dark:bg-zinc-900/80 dark:hover:border-rose-500/50"
+                    >
+                      {item.posterUrl ? (
+                        <img
+                          src={item.posterUrl}
+                          alt={item.cleanTitle}
+                          className="h-14 w-10 shrink-0 rounded-lg object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-400">
+                          <Film className="h-4 w-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                          {item.cleanTitle}
+                        </p>
+                        <div className="mt-1 flex items-center gap-1.5 text-[10px]">
+                          {item.qualities[0] && (
+                            <span className="rounded bg-rose-600 px-1.5 py-0.5 font-semibold text-white">
+                              {item.qualities[0]}
+                            </span>
+                          )}
+                          {item.rating && (
+                            <span className="inline-flex items-center gap-0.5 font-semibold text-amber-400">
+                              <Star className="h-2.5 w-2.5 fill-amber-400" />
+                              {item.rating}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
                   ))}
                 </div>
               </section>
             )}
+
             {groups.map((group) => (
               <section key={group.label}>
                 <div className="mb-3 flex items-center gap-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <h2 className="border-l-4 border-rose-600 pl-2.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-zinc-200">
                     {group.label}
                   </h2>
-                  <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                  <div className="h-px flex-1 bg-slate-200 dark:bg-zinc-800/80" />
                 </div>
                 <div
                   className={
                     viewMode === 'grid'
-                      ? 'grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'
+                      ? 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
                       : 'space-y-2.5'
                   }
                 >
@@ -411,6 +460,8 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                       group={item}
                       viewMode={viewMode}
                       onSelect={onOpenFile}
+                      bookmarked={watchlistIds.includes(item.primary.short_id)}
+                      onToggleBookmark={handleToggleBookmark}
                     />
                   ))}
                 </div>
@@ -422,17 +473,17 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                 <button
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium disabled:opacity-40 dark:border-slate-800"
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium disabled:opacity-40 dark:border-zinc-800"
                 >
                   Previous
                 </button>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-zinc-500">
                   Page {page} of {totalPages}
                 </span>
                 <button
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium disabled:opacity-40 dark:border-slate-800"
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium disabled:opacity-40 dark:border-zinc-800"
                 >
                   Next
                 </button>

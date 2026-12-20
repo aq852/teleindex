@@ -200,3 +200,45 @@ async def test_premium_user_still_requires_force_join_and_gets_extended_delete()
     assert len(due_at_10m) == 0
     due_at_2h = await db.pop_due_deletes(datetime.now(timezone.utc) + timedelta(hours=2))
     assert len(due_at_2h) == 1
+
+
+@pytest.mark.asyncio
+async def test_request_group_auto_reply():
+    from app.bot_handlers import handle_request_group_message
+    from app.config import Settings
+
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_req_group"])
+    await db.ensure_indexes()
+    await db.update_global_settings(
+        {"request_group_url": "https://t.me/aksearch", "web_url": "https://site.example"}
+    )
+    sid, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 1,
+            "file_id": "f1",
+            "file_unique_id": "u1",
+            "file_name": "Mutiny.2026.1080p.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    replies = []
+    class FakeGroupMsg:
+        def __init__(self, text, username):
+            self.text = text
+            self.from_user = SimpleNamespace(is_bot=False)
+            self.chat = SimpleNamespace(username=username)
+        async def reply_text(self, msg, reply_markup=None):
+            replies.append((msg, reply_markup))
+
+    settings = Settings()
+    # Wrong group -> ignored
+    assert await handle_request_group_message(db, settings, FakeGroupMsg("Mutiny", "othergroup")) is False
+    # Matching group & matching file -> replies with web link
+    assert await handle_request_group_message(db, settings, FakeGroupMsg("Mutiny", "aksearch")) is True
+    assert len(replies) == 1
+    assert replies[0][1].inline_keyboard[0][0].url == f"https://site.example/file/{sid}"
