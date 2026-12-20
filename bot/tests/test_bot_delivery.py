@@ -142,7 +142,7 @@ async def test_owner_status_hidden_file_and_long_caption():
     # Hidden file must be rejected
     await db.update_file(sid, {"hidden": True})
     tg_hidden = FakeClient(member_status_by_chat={-100555: "owner"})
-    await handle_file_delivery(tg_hidden, db, user_id=1, reply_target=1, short_id=sid)
+    await handle_file_delivery(tg_hidden, db, user_id=2, reply_target=2, short_id=sid)
     assert len(tg_hidden.copied) == 0
     assert "not found" in tg_hidden.sent_messages[0][1].lower()
 
@@ -152,7 +152,7 @@ async def test_owner_status_hidden_file_and_long_caption():
         async def copy_message(self, *args, **kwargs):
             raise RuntimeError("MESSAGE_ID_INVALID")
     tg_fail = FailingCopyClient(member_status_by_chat={-100555: "owner"})
-    await handle_file_delivery(tg_fail, db, user_id=1, reply_target=1, short_id=sid)
+    await handle_file_delivery(tg_fail, db, user_id=3, reply_target=3, short_id=sid)
     assert any("unable to deliver" in m[1].lower() for m in tg_fail.sent_messages)
 
 
