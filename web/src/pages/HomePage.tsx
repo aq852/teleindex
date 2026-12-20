@@ -65,12 +65,19 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   const [trending, setTrending] = useState<FileItem[]>([]);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [q, setQ] = useState('');
-  const [debouncedQ, setDebouncedQ] = useState('');
-  const [category, setCategory] = useState('all');
-  const [qualityFilter, setQualityFilter] = useState('all');
-  const [sort, setSort] = useState<'newest' | 'oldest' | 'largest'>('newest');
+  const initialParams = useMemo(() => new URLSearchParams(window.location.search), []);
+  const [page, setPage] = useState(() => {
+    const p = Number(initialParams.get('page'));
+    return Number.isFinite(p) && p >= 1 ? p : 1;
+  });
+  const [q, setQ] = useState(() => initialParams.get('q') || '');
+  const [debouncedQ, setDebouncedQ] = useState(() => initialParams.get('q') || '');
+  const [category, setCategory] = useState(() => initialParams.get('cat') || 'all');
+  const [qualityFilter, setQualityFilter] = useState(() => initialParams.get('qual') || 'all');
+  const [sort, setSort] = useState<'newest' | 'oldest' | 'largest'>(() => {
+    const s = initialParams.get('sort');
+    return s === 'oldest' || s === 'largest' ? s : 'newest';
+  });
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [loading, setLoading] = useState(true);
   const [adultVerified, setAdultVerified] = useState(
@@ -104,7 +111,12 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
+  const isFirstRender = useRef(true);
   useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
       setPage(1);
       const trimmed = q.trim();
@@ -119,6 +131,18 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
     }, 280);
     return () => clearTimeout(timer);
   }, [q]);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (page > 1) params.set('page', String(page));
+    if (debouncedQ.trim()) params.set('q', debouncedQ.trim());
+    if (category !== 'all') params.set('cat', category);
+    if (qualityFilter !== 'all') params.set('qual', qualityFilter);
+    if (sort !== 'newest') params.set('sort', sort);
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState({}, '', nextUrl);
+  }, [page, debouncedQ, category, qualityFilter, sort]);
 
   useEffect(() => {
     const trimmed = q.trim();

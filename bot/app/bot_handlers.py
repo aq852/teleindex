@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 _ACTIVE_STATUSES = {"owner", "creator", "administrator", "member", "restricted"}
 _SEARCH_QUERY_CACHE: dict[str, str] = {}
 _LAST_ACTION_AT: dict[tuple[str, int], float] = {}
+_LAST_WARNED_AT: dict[tuple[str, int], float] = {}
 
 
 def get_rate_limit_remaining(
@@ -33,6 +34,20 @@ def get_rate_limit_remaining(
         if elapsed < cooldown_seconds:
             return max(1, int(cooldown_seconds - elapsed + 0.99))
     return 0
+
+
+def should_send_rate_limit_warning(
+    action: str, user_id: int, cooldown_seconds: int
+) -> bool:
+    """Send at most one cooldown warning per window so bot never spams replies."""
+    now = time.monotonic()
+    key = (action, user_id)
+    last_action = _LAST_ACTION_AT.get(key, 0.0)
+    last_warned = _LAST_WARNED_AT.get(key, 0.0)
+    if last_warned >= last_action and (now - last_warned) < cooldown_seconds:
+        return False
+    _LAST_WARNED_AT[key] = now
+    return True
 
 
 def record_rate_limit(action: str, user_id: int) -> None:
@@ -94,10 +109,13 @@ async def handle_file_delivery(
         "delivery", user_id, int(settings.get("rate_limit_seconds", 10)), admin_ids
     )
     if wait_sec > 0:
-        await client.send_message(
-            reply_target,
-            f"Please wait **{wait_sec} sec(s)** before requesting another file.",
-        )
+        if should_send_rate_limit_warning(
+            "delivery", user_id, int(settings.get("rate_limit_seconds", 10))
+        ):
+            await client.send_message(
+                reply_target,
+                f"Please wait **{wait_sec} sec(s)** before requesting another file.",
+            )
         return
 
     file_doc = await db.get_file(short_id, include_hidden=False)
@@ -264,17 +282,14 @@ async def send_bot_search_results(
     """Search files, render clean titles with pagination, and schedule auto-clean."""
     gs = await db.get_global_settings()
     if not edit_message:
-        wait_sec = check_rate_limit(
-            "search",
-            chat_id,
-            min(5, int(gs.get("rate_limit_seconds", 10))),
-            settings.admin_id_set,
-        )
+        cd = min(5, int(gs.get("rate_limit_seconds", 10)))
+        wait_sec = check_rate_limit("search", chat_id, cd, settings.admin_id_set)
         if wait_sec > 0:
-            await client.send_message(
-                chat_id,
-                f"Please wait **{wait_sec} sec(s)** before searching again.",
-            )
+            if should_send_rate_limit_warning("search", chat_id, cd):
+                await client.send_message(
+                    chat_id,
+                    f"Please wait **{wait_sec} sec(s)** before searching again.",
+                )
             return
 
     limit = 5
@@ -396,7 +411,9 @@ def register_handlers(
 ) -> None:
     """Attach Hydrogram bot handlers for indexing, /start delivery, and /index."""
 
-    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    @app.on_message(
+        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
+    )
     async def on_dm_direct_search(client: Any, message: Any) -> None:
         if message.reply_to_message:
             return
@@ -440,7 +457,9 @@ def register_handlers(
             client, db, settings, message.from_user.id, message.chat.id
         )
 
-    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    @app.on_message(
+        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
+    )
     async def on_dm_direct_search(client: Any, message: Any) -> None:
         if message.reply_to_message:
             return
@@ -523,7 +542,9 @@ def register_handlers(
             admin_ids=settings.admin_id_set,
         )
 
-    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    @app.on_message(
+        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
+    )
     async def on_dm_direct_search(client: Any, message: Any) -> None:
         if message.reply_to_message:
             return
@@ -557,7 +578,9 @@ def register_handlers(
                 f"You are on the **Free** plan.\nYour User ID: `{message.from_user.id}`"
             )
 
-    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    @app.on_message(
+        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
+    )
     async def on_dm_direct_search(client: Any, message: Any) -> None:
         if message.reply_to_message:
             return
@@ -592,7 +615,9 @@ def register_handlers(
         await message.reply_text(f"Added Premium for `{uid}` ({days} days). Expires: `{exp}`")
         await _send_log(client, db, f"Premium added: `{uid}` for `{days}` days (expires `{exp}`).")
 
-    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    @app.on_message(
+        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
+    )
     async def on_dm_direct_search(client: Any, message: Any) -> None:
         if message.reply_to_message:
             return
@@ -626,7 +651,9 @@ def register_handlers(
             f"Removed Premium for `{uid}`." if removed else f"`{uid}` was not a Premium user."
         )
 
-    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    @app.on_message(
+        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
+    )
     async def on_dm_direct_search(client: Any, message: Any) -> None:
         if message.reply_to_message:
             return
@@ -660,7 +687,9 @@ def register_handlers(
             f"- Bot Users: `{users_count}`"
         )
 
-    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    @app.on_message(
+        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
+    )
     async def on_dm_direct_search(client: Any, message: Any) -> None:
         if message.reply_to_message:
             return
@@ -709,7 +738,9 @@ def register_handlers(
             await asyncio.sleep(0.05)
         await status_msg.edit_text(f"Broadcast finished! Sent: `{sent}`, Failed: `{failed}`")
 
-    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    @app.on_message(
+        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
+    )
     async def on_dm_direct_search(client: Any, message: Any) -> None:
         if message.reply_to_message:
             return
@@ -763,7 +794,9 @@ def register_handlers(
             f"Backfill started! Job ID: `{job_id}` (scanning 1..{end_msg_id})."
         )
 
-    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    @app.on_message(
+        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
+    )
     async def on_dm_direct_search(client: Any, message: Any) -> None:
         if message.reply_to_message:
             return
