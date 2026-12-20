@@ -1,0 +1,9 @@
+.git
+.env
+*.env
+bot/.venv
+bot/__pycache__
+bot/.pytest_cache
+web/node_modules
+web/dist
+.superpowers
