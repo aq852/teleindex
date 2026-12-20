@@ -70,7 +70,9 @@ export function FileCard({
                 alt={group.cleanTitle}
                 loading="lazy"
                 decoding="async"
-                className={`h-full w-full object-cover ${isBlurred ? 'scale-110 blur-sm' : ''}`}
+                className={`h-full w-full object-cover transition duration-300 ${
+                  isBlurred ? 'scale-110 blur-sm group-hover:scale-100 group-hover:blur-none' : ''
+                }`}
               />
             </div>
           ) : (
@@ -154,11 +156,13 @@ export function FileCard({
                 alt={group.cleanTitle}
                 loading="lazy"
                 className={`h-full w-full object-cover transition duration-300 ${
-                  isBlurred ? 'scale-110 blur-md' : 'group-hover:scale-105'
+                  isBlurred
+                    ? 'scale-110 blur-md group-hover:scale-105 group-hover:blur-none'
+                    : 'group-hover:scale-105'
                 }`}
               />
               {isBlurred && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-zinc-950/35">
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-zinc-950/35 transition duration-300 group-hover:opacity-0">
                   <span className="rounded-full border border-rose-500/40 bg-zinc-950/85 px-2.5 py-1 text-[10px] font-semibold text-rose-200 backdrop-blur">
                     18+ • Safe Blur
                   </span>

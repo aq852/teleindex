@@ -315,7 +315,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                 onClick={() => {
                   if (group.category === 'adult') setAdultBlurred((b) => !b);
                 }}
-                className={`relative aspect-[2/3] w-40 shrink-0 self-center overflow-hidden rounded-xl shadow-lg sm:self-start ${
+                className={`group relative aspect-[2/3] w-40 shrink-0 self-center overflow-hidden rounded-xl shadow-lg sm:self-start ${
                   group.category === 'adult' ? 'cursor-pointer' : ''
                 }`}
               >
@@ -325,7 +325,9 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                   loading="lazy"
                   decoding="async"
                   className={`h-full w-full object-cover transition duration-300 ${
-                    group.category === 'adult' && adultBlurred ? 'scale-110 blur-md' : ''
+                    group.category === 'adult' && adultBlurred
+                      ? 'scale-110 blur-md group-hover:scale-100 group-hover:blur-none'
+                      : ''
                   }`}
                 />
                 {group.category === 'adult' && (
