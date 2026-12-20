@@ -347,6 +347,7 @@ class Database:
             "is_adult": bool(doc.get("is_adult", False)),
             "show_channel_link": bool(doc.get("show_channel_link", True)),
             "show_on_homepage": bool(doc.get("show_on_homepage", True)),
+            "show_in_search": bool(doc.get("show_in_search", True)),
             "protect_content": bool(doc.get("protect_content", False)),
             "added_at": now,
         }
@@ -494,6 +495,7 @@ class Database:
                     "_id": "global",
                     "auto_delete_seconds": 300,
                     "premium_auto_delete_seconds": 3600,
+                    "rate_limit_seconds": 10,
                     "site_title": "TeleIndex",
                     "site_subtitle": "Fast, searchable Telegram file archive",
                     "welcome_message": (
@@ -521,6 +523,7 @@ class Database:
         doc.setdefault("web_url", "")
         doc.setdefault("request_group_url", "https://t.me/aksearch")
         doc.setdefault("premium_auto_delete_seconds", 3600)
+        doc.setdefault("rate_limit_seconds", 10)
         doc.setdefault("premium_channel_enabled", False)
         doc.setdefault("premium_url", "")
         doc.setdefault("tmdb_api_key", "")

@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -16,6 +17,24 @@ logger = logging.getLogger(__name__)
 
 _ACTIVE_STATUSES = {"owner", "creator", "administrator", "member", "restricted"}
 _SEARCH_QUERY_CACHE: dict[str, str] = {}
+_LAST_ACTION_AT: dict[tuple[str, int], float] = {}
+
+
+def check_rate_limit(
+    action: str, user_id: int, cooldown_seconds: int, admin_ids: set[int] | None = None
+) -> int:
+    """Return remaining cooldown seconds if rate-limited, or 0 if allowed."""
+    if cooldown_seconds <= 0 or (admin_ids and user_id in admin_ids):
+        return 0
+    now = time.monotonic()
+    key = (action, user_id)
+    prev = _LAST_ACTION_AT.get(key)
+    if prev is not None:
+        elapsed = now - prev
+        if elapsed < cooldown_seconds:
+            return max(1, int(cooldown_seconds - elapsed + 0.99))
+    _LAST_ACTION_AT[key] = now
+    return 0
 
 
 def _channel_join_url(channel: dict[str, Any]) -> str | None:
@@ -56,8 +75,20 @@ async def handle_file_delivery(
     user_id: int,
     reply_target: int,
     short_id: str,
+    admin_ids: set[int] | None = None,
 ) -> None:
     """Verify Force Join, copy file to user DM, and schedule auto-delete."""
+    settings = await db.get_global_settings()
+    wait_sec = check_rate_limit(
+        "delivery", user_id, int(settings.get("rate_limit_seconds", 10)), admin_ids
+    )
+    if wait_sec > 0:
+        await client.send_message(
+            reply_target,
+            f"Please wait **{wait_sec} sec(s)** before requesting another file.",
+        )
+        return
+
     file_doc = await db.get_file(short_id, include_hidden=False)
     if not file_doc:
         await client.send_message(
@@ -85,7 +116,6 @@ async def handle_file_delivery(
         return
 
     is_premium = await db.is_premium_user(user_id)
-    settings = await db.get_global_settings()
     delete_after = int(
         settings.get("premium_auto_delete_seconds", 3600)
         if is_premium
@@ -165,7 +195,13 @@ async def handle_request_group_message(
     if not req_username or chat_username != req_username:
         return False
 
-    items, _ = await db.list_files(page=1, limit=3, q=text)
+    channels = await db.list_channels()
+    hidden_search = [
+        ch["chat_id"] for ch in channels if not ch.get("show_in_search", True)
+    ]
+    items, _ = await db.list_files(
+        page=1, limit=3, q=text, exclude_chat_ids=hidden_search or None
+    )
     if not items:
         return False
 
@@ -209,9 +245,29 @@ async def send_bot_search_results(
     edit_message: Any = None,
 ) -> None:
     """Search files, render clean titles with pagination, and schedule auto-clean."""
-    limit = 5
-    items, total = await db.list_files(page=page, limit=limit, q=query)
     gs = await db.get_global_settings()
+    if not edit_message:
+        wait_sec = check_rate_limit(
+            "search",
+            chat_id,
+            min(5, int(gs.get("rate_limit_seconds", 10))),
+            settings.admin_id_set,
+        )
+        if wait_sec > 0:
+            await client.send_message(
+                chat_id,
+                f"Please wait **{wait_sec} sec(s)** before searching again.",
+            )
+            return
+
+    limit = 5
+    channels = await db.list_channels()
+    hidden_search = [
+        ch["chat_id"] for ch in channels if not ch.get("show_in_search", True)
+    ]
+    items, total = await db.list_files(
+        page=page, limit=limit, q=query, exclude_chat_ids=hidden_search or None
+    )
     web_url = (gs.get("web_url") or settings.WEB_URL or "").strip()
     req_url = (gs.get("request_group_url") or "https://t.me/aksearch").strip()
     extra_words = [
@@ -312,7 +368,12 @@ def register_handlers(
         if len(parts) == 2 and parts[1].startswith("file_"):
             short_id = parts[1][5:].strip()
             await handle_file_delivery(
-                client, db, message.from_user.id, message.chat.id, short_id
+                client,
+                db,
+                message.from_user.id,
+                message.chat.id,
+                short_id,
+                admin_ids=settings.admin_id_set,
             )
             return
 
@@ -406,6 +467,7 @@ def register_handlers(
             callback_query.from_user.id,
             callback_query.message.chat.id,
             short_id,
+            admin_ids=settings.admin_id_set,
         )
 
     @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))

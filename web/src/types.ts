@@ -50,6 +50,7 @@ export interface PublicConfig {
   site_subtitle: string;
   auto_delete_seconds: number;
   premium_auto_delete_seconds?: number;
+  rate_limit_seconds?: number;
   bot_username: string;
   welcome_message?: string;
   web_url?: string;
@@ -77,6 +78,7 @@ export interface ChannelItem {
   is_adult?: boolean;
   show_channel_link?: boolean;
   show_on_homepage?: boolean;
+  show_in_search?: boolean;
   protect_content?: boolean;
   added_at: string;
 }

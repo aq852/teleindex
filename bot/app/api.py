@@ -179,18 +179,23 @@ def create_api_app(
         channels = await db.list_channels()
         ch_map = {ch["chat_id"]: ch for ch in channels}
         is_homepage = not (q and q.strip()) and (not category or category == "all")
-        hidden_home = (
-            [ch["chat_id"] for ch in channels if not ch.get("show_on_homepage", True)]
-            if is_homepage
-            else None
-        )
+        if is_homepage:
+            excluded = [
+                ch["chat_id"] for ch in channels if not ch.get("show_on_homepage", True)
+            ]
+        elif q and q.strip():
+            excluded = [
+                ch["chat_id"] for ch in channels if not ch.get("show_in_search", True)
+            ]
+        else:
+            excluded = []
         items, total = await db.list_files(
             page=page,
             limit=limit,
             q=q,
             category=category,
             sort=sort,
-            exclude_chat_ids=hidden_home or None,
+            exclude_chat_ids=excluded or None,
         )
         return {
             "items": [

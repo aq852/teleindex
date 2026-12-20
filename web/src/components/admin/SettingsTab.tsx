@@ -12,6 +12,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [siteSubtitle, setSiteSubtitle] = useState('');
   const [autoDeleteSeconds, setAutoDeleteSeconds] = useState(300);
   const [premiumAutoDeleteSeconds, setPremiumAutoDeleteSeconds] = useState(3600);
+  const [rateLimitSeconds, setRateLimitSeconds] = useState(10);
   const [welcomeMessage, setWelcomeMessage] = useState('');
   const [webUrl, setWebUrl] = useState('');
   const [requestGroupUrl, setRequestGroupUrl] = useState('https://t.me/aksearch');
@@ -33,6 +34,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setSiteSubtitle(cfg.site_subtitle);
       setAutoDeleteSeconds(cfg.auto_delete_seconds);
       setPremiumAutoDeleteSeconds(cfg.premium_auto_delete_seconds ?? 3600);
+      setRateLimitSeconds(cfg.rate_limit_seconds ?? 10);
       setWelcomeMessage(cfg.welcome_message || '');
       setWebUrl(cfg.web_url || '');
       setRequestGroupUrl(cfg.request_group_url || 'https://t.me/aksearch');
@@ -71,6 +73,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       site_subtitle: siteSubtitle,
       auto_delete_seconds: Number(autoDeleteSeconds),
       premium_auto_delete_seconds: Number(premiumAutoDeleteSeconds),
+      rate_limit_seconds: Number(rateLimitSeconds),
       welcome_message: welcomeMessage,
       web_url: webUrl,
       request_group_url: requestGroupUrl,
@@ -131,6 +134,19 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
             className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
           />
         </div>
+      </div>
+      <div>
+        <label className="mb-1 block text-xs font-medium text-slate-400">
+          Anti-Spam Cooldown (seconds between bot file requests, 0 = disabled)
+        </label>
+        <input
+          type="number"
+          min={0}
+          max={300}
+          value={rateLimitSeconds}
+          onChange={(e) => setRateLimitSeconds(Number(e.target.value))}
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
       </div>
       <div>
         <label className="mb-1 block text-xs font-medium text-slate-400">

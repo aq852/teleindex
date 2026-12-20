@@ -295,3 +295,36 @@ async def test_protect_content_free_vs_premium_and_bot_search_autoclean():
     assert "Pushpa 2" in btn_label
     due = await db.pop_due_deletes(datetime.now(timezone.utc) + timedelta(minutes=10))
     assert any(d["message_id"] == 9002 for d in due)
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_waiting_system():
+    from app.bot_handlers import _LAST_ACTION_AT
+
+    _LAST_ACTION_AT.clear()
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_rate_limit"])
+    await db.ensure_indexes()
+    await db.update_global_settings({"rate_limit_seconds": 30})
+    sid, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 1,
+            "file_id": "f1",
+            "file_unique_id": "u1",
+            "file_name": "Movie.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    tg = FakeClient()
+    # First request succeeds
+    await handle_file_delivery(tg, db, user_id=7777, reply_target=7777, short_id=sid)
+    assert len(tg.copied) == 1
+
+    # Immediate second request is rate-limited
+    await handle_file_delivery(tg, db, user_id=7777, reply_target=7777, short_id=sid)
+    assert len(tg.copied) == 1
+    assert "wait" in tg.sent_messages[-1][1].lower()

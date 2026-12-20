@@ -82,6 +82,7 @@ export function adminAddChannel(
     is_adult?: boolean;
     show_channel_link?: boolean;
     show_on_homepage?: boolean;
+    show_in_search?: boolean;
     protect_content?: boolean;
   }
 ): Promise<ChannelItem> {
@@ -113,6 +114,7 @@ export function adminUpdateChannel(
     is_adult?: boolean;
     show_channel_link?: boolean;
     show_on_homepage?: boolean;
+    show_in_search?: boolean;
     protect_content?: boolean;
   }
 ): Promise<ChannelItem> {
@@ -157,6 +159,7 @@ export function adminUpdateSettings(
   payload: {
     auto_delete_seconds?: number;
     premium_auto_delete_seconds?: number;
+    rate_limit_seconds?: number;
     site_title?: string;
     site_subtitle?: string;
     welcome_message?: string;

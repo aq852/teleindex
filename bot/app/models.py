@@ -37,6 +37,7 @@ class ChannelIn(BaseModel):
     is_adult: bool = False
     show_channel_link: bool = True
     show_on_homepage: bool = True
+    show_in_search: bool = True
     protect_content: bool = False
 
     @model_validator(mode="after")
@@ -62,6 +63,7 @@ class ChannelUpdateIn(BaseModel):
     is_adult: bool | None = None
     show_channel_link: bool | None = None
     show_on_homepage: bool | None = None
+    show_in_search: bool | None = None
     protect_content: bool | None = None
 
 
@@ -80,6 +82,7 @@ class BackfillIn(BaseModel):
 class SettingsUpdateIn(BaseModel):
     auto_delete_seconds: int | None = Field(default=None, ge=0, le=86400)
     premium_auto_delete_seconds: int | None = Field(default=None, ge=0, le=604800)
+    rate_limit_seconds: int | None = Field(default=None, ge=0, le=300)
     site_title: str | None = Field(default=None, min_length=1, max_length=80)
     site_subtitle: str | None = Field(default=None, max_length=200)
     welcome_message: str | None = Field(default=None, max_length=1500)

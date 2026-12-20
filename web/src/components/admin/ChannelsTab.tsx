@@ -18,6 +18,7 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
   const [isAdult, setIsAdult] = useState(false);
   const [showChannelLink, setShowChannelLink] = useState(true);
   const [showOnHomepage, setShowOnHomepage] = useState(true);
+  const [showInSearch, setShowInSearch] = useState(true);
   const [protectContent, setProtectContent] = useState(false);
   const [error, setError] = useState('');
 
@@ -42,6 +43,7 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
         is_adult: isAdult,
         show_channel_link: showChannelLink,
         show_on_homepage: showOnHomepage,
+        show_in_search: showInSearch,
         protect_content: protectContent,
       });
       setChatId('');
@@ -51,6 +53,7 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
       setIsAdult(false);
       setShowChannelLink(true);
       setShowOnHomepage(true);
+      setShowInSearch(true);
       setProtectContent(false);
       load();
     } catch (err) {
@@ -145,6 +148,15 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
           <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
             <input
               type="checkbox"
+              checked={showInSearch}
+              onChange={(e) => setShowInSearch(e.target.checked)}
+              className="rounded border-slate-700 bg-slate-950"
+            />
+            Show in Search
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
               checked={protectContent}
               onChange={(e) => setProtectContent(e.target.checked)}
               className="rounded border-slate-700 bg-slate-950"
@@ -231,6 +243,20 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
                 }`}
               >
                 {ch.show_on_homepage !== false ? 'Homepage: ON' : 'Search Only'}
+              </button>
+              <button
+                onClick={() =>
+                  adminUpdateChannel(adminKey, ch.chat_id, {
+                    show_in_search: ch.show_in_search === false,
+                  }).then(load)
+                }
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
+                  ch.show_in_search !== false
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                    : 'border-slate-700 text-rose-400'
+                }`}
+              >
+                {ch.show_in_search !== false ? 'Search: ON' : 'Hidden in Search'}
               </button>
               <button
                 onClick={() =>

@@ -333,3 +333,39 @@ async def test_per_channel_homepage_and_channel_link_flags():
         assert search["items"][0]["short_id"] == sid
         assert search["items"][0]["show_channel_link"] is False
         assert search["items"][0]["channel_link"] == ""
+
+
+@pytest.mark.asyncio
+async def test_hide_channel_in_search():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_hide_search"])
+    await db.ensure_indexes()
+
+    await db.upsert_channel(
+        {
+            "chat_id": -100702,
+            "title": "HiddenSearchChan",
+            "role": "index_source",
+            "show_in_search": False,
+        }
+    )
+    await db.upsert_file(
+        {
+            "chat_id": -100702,
+            "message_id": 1,
+            "file_id": "f1",
+            "file_unique_id": "u1",
+            "file_name": "SecretName.mkv",
+            "file_size": 500,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    settings = Settings(ADMIN_API_KEY="k", ALLOWED_ORIGINS="*")
+    api = create_api_app(db=db, settings=settings, backfill_manager=None, bot_username="b")
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        res_search = (await ac.get("/api/files?q=SecretName")).json()
+        assert res_search["total"] == 0
+        res_home = (await ac.get("/api/files")).json()
+        assert res_home["total"] == 1
