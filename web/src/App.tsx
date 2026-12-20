@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AdminPage } from './pages/AdminPage';
 import { HomePage } from './pages/HomePage';
 
 export function App() {
@@ -21,13 +22,7 @@ export function App() {
   };
 
   if (route === '/admin') {
-    return (
-      <div className="min-h-screen bg-slate-950 p-8 text-slate-100">
-        <button onClick={() => navigate('/')} className="text-sm text-sky-400">
-          Back to Portal
-        </button>
-      </div>
-    );
+    return <AdminPage onBack={() => navigate('/')} />;
   }
 
   return (
