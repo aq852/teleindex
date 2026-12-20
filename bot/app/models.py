@@ -92,6 +92,8 @@ class SettingsUpdateIn(BaseModel):
     premium_url: str | None = Field(default=None, max_length=300)
     tmdb_api_key: str | None = Field(default=None, max_length=120)
     log_channel_id: int | None = None
+    digest_chat_id: int | None = None
+    digest_enabled: bool | None = None
     clean_words: str | None = Field(default=None, max_length=1000)
     hidden_categories: list[str] | None = None
 

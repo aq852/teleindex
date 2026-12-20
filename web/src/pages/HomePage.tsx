@@ -83,6 +83,9 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   const [adultVerified, setAdultVerified] = useState(
     () => sessionStorage.getItem('teleindex_18_ok') === '1'
   );
+  const [safeBlur, setSafeBlur] = useState<boolean>(
+    () => localStorage.getItem('teleindex_safe_blur') !== '0'
+  );
   const [vipUserId, setVipUserId] = useState<string>(
     () => localStorage.getItem('teleindex_vip_uid') || ''
   );
@@ -563,6 +566,23 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                 {cat.id === 'saved' ? `Saved (${watchlistIds.length})` : cat.label}
               </button>
             ))}
+            {category === 'adult' && (
+              <button
+                onClick={() => {
+                  const next = !safeBlur;
+                  setSafeBlur(next);
+                  localStorage.setItem('teleindex_safe_blur', next ? '1' : '0');
+                }}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  safeBlur
+                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                    : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                }`}
+                title="Toggle 18+ thumbnail blur"
+              >
+                {safeBlur ? 'Safe Blur: ON' : 'Safe Blur: OFF'}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -674,6 +694,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                       onSelect={onOpenFile}
                       bookmarked={watchlistIds.includes(item.primary.short_id)}
                       onToggleBookmark={handleToggleBookmark}
+                      blurAdult={safeBlur}
                     />
                   ))}
                 </div>

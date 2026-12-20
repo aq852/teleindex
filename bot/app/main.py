@@ -12,6 +12,7 @@ from app.backfill import BackfillManager
 from app.bot_handlers import register_handlers
 from app.config import get_settings
 from app.db import Database
+from app.digest import daily_digest_loop
 
 logging.basicConfig(
     level=logging.INFO,
@@ -36,6 +37,7 @@ async def run() -> None:
     tg_client = None
     backfill_manager = None
     delete_task = None
+    digest_task = None
 
     if settings.BOT_TOKEN and settings.API_ID and settings.API_HASH:
         tg_client = Client(
@@ -54,6 +56,7 @@ async def run() -> None:
         bot_username = me.username or ""
         logger.info("Telegram bot started as @%s", bot_username)
         delete_task = asyncio.create_task(auto_delete_loop(tg_client, db))
+        digest_task = asyncio.create_task(daily_digest_loop(tg_client, db, settings))
     else:
         logger.warning(
             "BOT_TOKEN/API_ID/API_HASH not set — running FastAPI in API-only mode."
@@ -88,6 +91,9 @@ async def run() -> None:
         if delete_task:
             delete_task.cancel()
             await asyncio.gather(delete_task, return_exceptions=True)
+        if digest_task:
+            digest_task.cancel()
+            await asyncio.gather(digest_task, return_exceptions=True)
         if tg_client:
             await tg_client.stop()
         for mc in mongo_clients:

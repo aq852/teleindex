@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings
 from app.db import Database
+from app.digest import send_daily_digest
 from app.extractor import build_channel_link
 from app.models import (
     BackfillIn,
@@ -393,6 +394,13 @@ def create_api_app(
 
         asyncio.create_task(_run_sync())
         return {"started": True}
+
+    @app.post("/api/admin/digest", dependencies=[Depends(require_admin)])
+    async def admin_send_digest() -> dict[str, Any]:
+        ok, count, msg = await send_daily_digest(tg_client, db, settings)
+        if not ok:
+            raise HTTPException(status_code=400, detail=msg)
+        return {"sent": True, "count": count, "message": msg}
 
     @app.get("/api/admin/logs", dependencies=[Depends(require_admin)])
     async def admin_get_logs() -> dict[str, list[str]]:

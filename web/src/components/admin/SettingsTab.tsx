@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw, Save } from 'lucide-react';
+import { Megaphone, RefreshCw, Save } from 'lucide-react';
 import {
   adminGetSettings,
   adminGetTmdbSyncStatus,
+  adminSendDigest,
   adminStartTmdbSync,
   adminUpdateSettings,
 } from '../../api/client';
@@ -18,6 +19,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [requestGroupUrl, setRequestGroupUrl] = useState('https://t.me/aksearch');
   const [tmdbApiKey, setTmdbApiKey] = useState('');
   const [logChannelId, setLogChannelId] = useState('');
+  const [digestChatId, setDigestChatId] = useState('');
+  const [digestEnabled, setDigestEnabled] = useState(false);
+  const [digestStatus, setDigestStatus] = useState('');
   const [cleanWords, setCleanWords] = useState('');
   const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
   const [premiumChannelEnabled, setPremiumChannelEnabled] = useState(false);
@@ -41,6 +45,8 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setRequestGroupUrl(cfg.request_group_url || 'https://t.me/aksearch');
       setTmdbApiKey(cfg.tmdb_api_key || '');
       setLogChannelId(cfg.log_channel_id ? String(cfg.log_channel_id) : '');
+      setDigestChatId(cfg.digest_chat_id ? String(cfg.digest_chat_id) : '');
+      setDigestEnabled(Boolean(cfg.digest_enabled));
       setCleanWords(cfg.clean_words || '');
       setHiddenCategories(cfg.hidden_categories || []);
       setPremiumChannelEnabled(Boolean(cfg.premium_channel_enabled));
@@ -81,6 +87,8 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       request_group_url: requestGroupUrl,
       tmdb_api_key: tmdbApiKey,
       log_channel_id: logChannelId.trim() ? Number(logChannelId.trim()) : null,
+      digest_chat_id: digestChatId.trim() ? Number(digestChatId.trim()) : null,
+      digest_enabled: digestEnabled,
       clean_words: cleanWords,
       hidden_categories: hiddenCategories,
       premium_channel_enabled: premiumChannelEnabled,
@@ -232,6 +240,47 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           placeholder="-1001234567890"
           className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
         />
+      </div>
+      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <label className="block text-xs font-medium text-slate-300">
+          Auto Channel Digest (Daily New Additions Post)
+        </label>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            value={digestChatId}
+            onChange={(e) => setDigestChatId(e.target.value)}
+            placeholder="Target Channel / Group ID (-100...)"
+            className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              setDigestStatus('Sending...');
+              try {
+                const res = await adminSendDigest(adminKey);
+                setDigestStatus(res.message);
+              } catch (err) {
+                setDigestStatus(String(err));
+              }
+            }}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25"
+          >
+            <Megaphone className="h-3.5 w-3.5" />
+            Post Digest Now
+          </button>
+        </div>
+        <label className="flex items-center gap-2 text-xs text-slate-300">
+          <input
+            type="checkbox"
+            checked={digestEnabled}
+            onChange={(e) => setDigestEnabled(e.target.checked)}
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          Auto-post daily every 24h
+        </label>
+        {digestStatus && (
+          <p className="text-[11px] text-slate-400">{digestStatus}</p>
+        )}
       </div>
       <div>
         <label className="mb-1 block text-xs font-medium text-slate-400">

@@ -285,6 +285,37 @@ class Database:
         skip = max(page - 1, 0) * limit
         return merged[skip : skip + limit], total
 
+    async def get_recent_files_for_digest(
+        self,
+        hours: int = 24,
+        limit: int = 50,
+        exclude_chat_ids: list[int] | None = None,
+    ) -> list[dict[str, Any]]:
+        since = datetime.now(timezone.utc) - timedelta(hours=hours)
+        query: dict[str, Any] = {
+            "hidden": {"$ne": True},
+            "category": {"$ne": "adult"},
+            "indexed_at": {"$gte": since},
+        }
+        if exclude_chat_ids:
+            query["chat_id"] = {"$nin": exclude_chat_ids}
+        per_col = await asyncio.gather(
+            *[
+                col.find(query).sort("indexed_at", DESCENDING).limit(limit).to_list(length=limit)
+                for col in self.file_collections
+            ]
+        )
+        merged: list[dict[str, Any]] = []
+        for batch in per_col:
+            for d in batch:
+                d.pop("_id", None)
+                merged.append(d)
+        merged.sort(
+            key=lambda d: d.get("indexed_at") or datetime.min.replace(tzinfo=timezone.utc),
+            reverse=True,
+        )
+        return merged[:limit]
+
     async def increment_clicks(self, short_id: str) -> None:
         await asyncio.gather(
             *[
@@ -522,6 +553,9 @@ class Database:
                     "premium_url": "",
                     "tmdb_api_key": "",
                     "log_channel_id": None,
+                    "digest_chat_id": None,
+                    "digest_enabled": False,
+                    "last_digest_at": None,
                     "clean_words": "",
                     "hidden_categories": [],
                 }
@@ -541,6 +575,9 @@ class Database:
         doc.setdefault("premium_url", "")
         doc.setdefault("tmdb_api_key", "")
         doc.setdefault("log_channel_id", None)
+        doc.setdefault("digest_chat_id", None)
+        doc.setdefault("digest_enabled", False)
+        doc.setdefault("last_digest_at", None)
         doc.setdefault("clean_words", "")
         doc.setdefault("hidden_categories", [])
         return doc

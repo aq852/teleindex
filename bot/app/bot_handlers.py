@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
@@ -10,6 +11,7 @@ from hydrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.config import Settings
 from app.db import Database
+from app.digest import send_daily_digest
 from app.extractor import extract_file_metadata, parse_telegram_link
 from app.tmdb import clean_release_title, fetch_tmdb_metadata
 
@@ -196,6 +198,113 @@ async def handle_file_delivery(
     if delete_after > 0 and sent is not None:
         delete_at = datetime.now(timezone.utc) + timedelta(seconds=delete_after)
         await db.add_pending_delete(user_id, sent.id, delete_at)
+
+
+async def handle_season_delivery(
+    client: Any,
+    db: Database,
+    user_id: int,
+    reply_target: int,
+    short_id: str,
+    season_num: int,
+    admin_ids: set[int] | None = None,
+) -> None:
+    """Verify Force Join and deliver up to 15 episodes of a series season in order."""
+    gs = await db.get_global_settings()
+    wait_sec = get_rate_limit_remaining(
+        "delivery", user_id, int(gs.get("rate_limit_seconds", 10)), admin_ids
+    )
+    if wait_sec > 0:
+        if should_send_rate_limit_warning(
+            "delivery", user_id, int(gs.get("rate_limit_seconds", 10))
+        ):
+            await client.send_message(
+                reply_target,
+                f"Please wait **{wait_sec} sec(s)** before requesting another file.",
+            )
+        return
+
+    anchor = await db.get_file(short_id, include_hidden=False)
+    if not anchor:
+        await client.send_message(reply_target, "Series not found or no longer available.")
+        return
+
+    missing = await check_force_join(client, db, user_id)
+    if missing:
+        buttons = []
+        for ch in missing:
+            url = _channel_join_url(ch)
+            label = ch.get("title") or ch.get("username") or "Join Channel"
+            if url:
+                buttons.append([InlineKeyboardButton(f"Join {label}", url=url)])
+        buttons.append(
+            [
+                InlineKeyboardButton(
+                    "Verify & Get Season",
+                    callback_data=f"verify_season_{short_id}_{season_num}",
+                )
+            ]
+        )
+        await client.send_message(
+            reply_target,
+            "Please join the required channel(s) below first, then tap Verify & Get Season.",
+            reply_markup=InlineKeyboardMarkup(buttons),
+        )
+        return
+
+    raw_name = re.sub(r"[._]+", " ", anchor.get("file_name") or "")
+    prefix = re.split(r"\bS\d{1,2}\s*E\d{1,3}\b", raw_name, flags=re.I)[0].strip()
+    query = prefix or raw_name[:40]
+    items, _ = await db.list_files(
+        page=1, limit=80, q=query, category=anchor.get("category")
+    )
+
+    ep_re = re.compile(rf"\bS0*{season_num}\s*E(\d{{1,3}})\b", re.I)
+    by_ep: dict[int, dict[str, Any]] = {}
+    for item in items:
+        m = ep_re.search(item.get("file_name") or "")
+        if not m:
+            continue
+        ep_num = int(m.group(1))
+        if ep_num not in by_ep:
+            by_ep[ep_num] = item
+
+    episodes = [by_ep[k] for k in sorted(by_ep.keys())[:15]]
+    if not episodes:
+        episodes = [anchor]
+
+    is_premium = await db.is_premium_user(user_id)
+    delete_after = int(
+        gs.get("premium_auto_delete_seconds", 3600)
+        if is_premium
+        else gs.get("auto_delete_seconds", 300)
+    )
+    channels = await db.list_channels()
+    ch_protect_map = {ch["chat_id"]: bool(ch.get("protect_content", False)) for ch in channels}
+
+    await client.send_message(
+        reply_target,
+        f"Sending **Season {season_num}** ({len(episodes)} episode(s))...",
+    )
+    for ep_doc in episodes:
+        should_protect = bool(ch_protect_map.get(ep_doc["chat_id"], False) and not is_premium)
+        try:
+            copy_kwargs: dict[str, Any] = {
+                "chat_id": user_id,
+                "from_chat_id": ep_doc["chat_id"],
+                "message_id": ep_doc["message_id"],
+            }
+            if should_protect:
+                copy_kwargs["protect_content"] = True
+            sent = await client.copy_message(**copy_kwargs)
+            await db.increment_clicks(ep_doc["short_id"])
+            if delete_after > 0 and sent is not None:
+                delete_at = datetime.now(timezone.utc) + timedelta(seconds=delete_after)
+                await db.add_pending_delete(user_id, sent.id, delete_at)
+        except Exception as exc:
+            logger.warning("Season ep delivery failed (%s): %s", ep_doc.get("short_id"), exc)
+        await asyncio.sleep(0.35)
+    record_rate_limit("delivery", user_id)
 
 
 def _extract_group_username(url: str) -> str | None:
@@ -441,6 +550,19 @@ def register_handlers(
                 message.from_user.username,
             )
         parts = (message.text or "").split(maxsplit=1)
+        if len(parts) == 2 and parts[1].startswith("season_"):
+            seg = parts[1][7:].rsplit("_", 1)
+            if len(seg) == 2 and seg[1].isdigit():
+                await handle_season_delivery(
+                    client,
+                    db,
+                    message.from_user.id,
+                    message.chat.id,
+                    seg[0].strip(),
+                    int(seg[1]),
+                    admin_ids=settings.admin_id_set,
+                )
+                return
         if len(parts) == 2 and parts[1].startswith("file_"):
             short_id = parts[1][5:].strip()
             await handle_file_delivery(
@@ -529,6 +651,21 @@ def register_handlers(
             callback_query.message.chat.id,
         )
 
+    @app.on_callback_query(filters.regex(r"^verify_season_(.+)_(\d+)$"))
+    async def on_verify_season(client: Any, callback_query: Any) -> None:
+        short_id = callback_query.matches[0].group(1)
+        season_num = int(callback_query.matches[0].group(2))
+        await callback_query.answer()
+        await handle_season_delivery(
+            client,
+            db,
+            callback_query.from_user.id,
+            callback_query.message.chat.id,
+            short_id,
+            season_num,
+            admin_ids=settings.admin_id_set,
+        )
+
     @app.on_callback_query(filters.regex(r"^(?:verify|get)_(.+)$"))
     async def on_verify(client: Any, callback_query: Any) -> None:
         short_id = callback_query.matches[0].group(1)
@@ -598,6 +735,14 @@ def register_handlers(
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
         await handle_request_group_message(db, settings, message)
+
+    @app.on_message(filters.command("digest") & filters.private)
+    async def on_digest_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        ok, count, msg = await send_daily_digest(client, db, settings)
+        await message.reply_text(f"Digest: {msg}" if ok else f"Digest skipped: {msg}")
 
     @app.on_message(filters.command("addpremium") & filters.private)
     async def on_addpremium_cmd(client: Any, message: Any) -> None:

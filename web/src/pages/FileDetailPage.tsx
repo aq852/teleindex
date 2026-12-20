@@ -49,6 +49,10 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
   const [saved, setSaved] = useState(() => isWatchlisted(shortId));
   const [suggestions, setSuggestions] = useState<GroupedFileItem[]>([]);
   const [qualityTab, setQualityTab] = useState<string>('all');
+  const [seasonTab, setSeasonTab] = useState<number | 'all'>('all');
+  const [adultBlurred, setAdultBlurred] = useState<boolean>(
+    () => localStorage.getItem('teleindex_safe_blur') !== '0'
+  );
 
   useEffect(() => {
     fetchPublicConfig().then(setConfig).catch(() => {});
@@ -56,6 +60,8 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
 
   useEffect(() => {
     setQualityTab('all');
+    setSeasonTab('all');
+    setAdultBlurred(localStorage.getItem('teleindex_safe_blur') !== '0');
     setSaved(isWatchlisted(shortId));
     if (initialGroup && initialGroup.variants.some((v) => v.short_id === shortId)) {
       setGroup(initialGroup);
@@ -95,6 +101,8 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
             category: item.category,
             latestDate: item.message_date,
             qualities: parsed.quality ? [parsed.quality] : [],
+            seasons: parsed.season !== null ? [parsed.season] : [],
+            isSeries: parsed.season !== null,
             totalSize: item.file_size,
             posterUrl: resolveMediaUrl(item.poster_url),
             rating: item.tmdb_rating || null,
@@ -127,14 +135,40 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
       .catch(() => {});
   }, [shortId, group?.groupKey, vipUserId]);
 
+  useEffect(() => {
+    if (group?.isSeries && group.seasons.length > 0 && seasonTab === 'all') {
+      setSeasonTab(group.seasons[0]);
+    }
+  }, [group?.groupKey, group?.isSeries]);
+
   const filteredVariants = useMemo(() => {
     if (!group) return [];
-    if (qualityTab === 'all') return group.variants;
-    return group.variants.filter((v) => {
-      const p = parseFileTitle(v.file_name, v.caption);
-      return p.quality === qualityTab;
-    });
-  }, [group, qualityTab]);
+    let list = group.variants;
+    if (group.isSeries && seasonTab !== 'all') {
+      list = list.filter((v) => parseFileTitle(v.file_name, v.caption).season === seasonTab);
+    }
+    if (qualityTab !== 'all') {
+      list = list.filter((v) => parseFileTitle(v.file_name, v.caption).quality === qualityTab);
+    }
+    if (group.isSeries) {
+      return [...list].sort((a, b) => {
+        const pa = parseFileTitle(a.file_name, a.caption);
+        const pb = parseFileTitle(b.file_name, b.caption);
+        const sa = pa.season ?? 999;
+        const sb = pb.season ?? 999;
+        if (sa !== sb) return sa - sb;
+        return (pa.episode ?? 9999) - (pb.episode ?? 9999);
+      });
+    }
+    return list;
+  }, [group, qualityTab, seasonTab]);
+
+  const seasonAnchor = useMemo(() => {
+    if (!group || !group.isSeries || seasonTab === 'all') return null;
+    return filteredVariants[0] || group.variants.find(
+      (v) => parseFileTitle(v.file_name, v.caption).season === seasonTab
+    ) || null;
+  }, [group, seasonTab, filteredVariants]);
 
   const handleShare = () => {
     navigator.clipboard?.writeText(window.location.href).then(() => {
@@ -249,11 +283,27 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 sm:p-6">
           <div className="flex flex-col gap-5 sm:flex-row">
             {group.posterUrl ? (
-              <img
-                src={group.posterUrl}
-                alt={group.cleanTitle}
-                className="aspect-[2/3] w-40 shrink-0 self-center rounded-xl object-cover shadow-lg sm:self-start"
-              />
+              <div
+                onClick={() => {
+                  if (group.category === 'adult') setAdultBlurred((b) => !b);
+                }}
+                className={`relative aspect-[2/3] w-40 shrink-0 self-center overflow-hidden rounded-xl shadow-lg sm:self-start ${
+                  group.category === 'adult' ? 'cursor-pointer' : ''
+                }`}
+              >
+                <img
+                  src={group.posterUrl}
+                  alt={group.cleanTitle}
+                  className={`h-full w-full object-cover transition duration-300 ${
+                    group.category === 'adult' && adultBlurred ? 'scale-110 blur-md' : ''
+                  }`}
+                />
+                {group.category === 'adult' && (
+                  <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-zinc-950/85 px-2.5 py-1 text-[10px] font-semibold text-zinc-100 backdrop-blur">
+                    {adultBlurred ? '18+ • Tap to Unblur' : '18+ • Tap to Blur'}
+                  </span>
+                )}
+              </div>
             ) : (
               <div className="flex aspect-[2/3] w-40 shrink-0 flex-col items-center justify-center self-center rounded-xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-950 to-rose-950/50 p-4 text-center sm:self-start">
                 <Film className="mb-2 h-8 w-8 text-rose-400" />
@@ -333,6 +383,49 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
               </span>
             )}
           </div>
+
+          {group.isSeries && group.seasons.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-zinc-800">
+              <div className="flex flex-wrap gap-1.5">
+                {group.seasons.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => setSeasonTab(s)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      seasonTab === s
+                        ? 'bg-rose-600 text-white'
+                        : 'border border-slate-200 bg-slate-100 text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                    }`}
+                  >
+                    Season {s}
+                  </button>
+                ))}
+                {group.seasons.length > 1 && (
+                  <button
+                    onClick={() => setSeasonTab('all')}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      seasonTab === 'all'
+                        ? 'bg-rose-600 text-white'
+                        : 'border border-slate-200 bg-slate-100 text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                    }`}
+                  >
+                    All Seasons
+                  </button>
+                )}
+              </div>
+              {seasonAnchor && config.bot_username && seasonTab !== 'all' && (
+                <a
+                  href={`https://t.me/${config.bot_username.replace(/^@/, '')}?start=season_${seasonAnchor.short_id}_${seasonTab}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Get Full Season {seasonTab}
+                </a>
+              )}
+            </div>
+          )}
 
           {group.qualities.length > 1 && (
             <div className="flex flex-wrap gap-1.5">

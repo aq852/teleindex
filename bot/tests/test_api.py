@@ -509,3 +509,48 @@ async def test_telegram_thumbnail_fallback_and_stream():
         assert thumb_res.status_code == 200
         assert thumb_res.content == b"JPEG-thumb_123"
         assert "max-age=86400" in thumb_res.headers.get("cache-control", "")
+
+
+@pytest.mark.asyncio
+async def test_daily_digest_endpoint():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_digest_test"])
+    await db.ensure_indexes()
+
+    class FakeDigestTg:
+        def __init__(self) -> None:
+            self.sent: list[tuple[int, str, object]] = []
+
+        async def send_message(self, chat_id: int, text: str, reply_markup: object = None):
+            self.sent.append((chat_id, text, reply_markup))
+
+    await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 50,
+            "file_id": "fd1",
+            "file_unique_id": "ud1",
+            "file_name": "Fresh.Movie.2026.1080p.mkv",
+            "file_size": 2 * 1024 * 1024 * 1024,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    await db.update_global_settings({"digest_chat_id": -100999, "digest_enabled": True})
+
+    tg = FakeDigestTg()
+    api = create_api_app(
+        db=db,
+        settings=Settings(ADMIN_API_KEY="k"),
+        backfill_manager=None,
+        tg_client=tg,
+    )
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        res = await ac.post("/api/admin/digest", headers={"X-Admin-Key": "k"})
+        assert res.status_code == 200
+        data = res.json()
+        assert data["sent"] is True
+        assert data["count"] == 1
+        assert len(tg.sent) == 1
+        assert tg.sent[0][0] == -100999
+        assert "Fresh Movie 2026" in tg.sent[0][1]

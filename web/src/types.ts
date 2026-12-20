@@ -60,6 +60,8 @@ export interface PublicConfig {
   has_tmdb_key?: boolean;
   tmdb_api_key?: string;
   log_channel_id?: number | null;
+  digest_chat_id?: number | null;
+  digest_enabled?: boolean;
   clean_words?: string;
   hidden_categories?: string[];
 }

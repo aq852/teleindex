@@ -39,6 +39,7 @@ interface FileCardProps {
   onSelect: (group: GroupedFileItem) => void;
   bookmarked?: boolean;
   onToggleBookmark?: (shortId: string) => void;
+  blurAdult?: boolean;
 }
 
 export function FileCard({
@@ -47,11 +48,13 @@ export function FileCard({
   onSelect,
   bookmarked = false,
   onToggleBookmark,
+  blurAdult = true,
 }: FileCardProps) {
   const meta = CATEGORY_META[group.category] || CATEGORY_META.other;
   const Icon = meta.Icon;
   const isMulti = group.variants.length > 1;
   const file = group.primary;
+  const isBlurred = group.category === 'adult' && blurAdult;
 
   if (viewMode === 'list') {
     return (
@@ -133,12 +136,23 @@ export function FileCard({
       <div>
         <div className="relative aspect-[2/3] w-full overflow-hidden bg-zinc-950">
           {group.posterUrl ? (
-            <img
-              src={group.posterUrl}
-              alt={group.cleanTitle}
-              loading="lazy"
-              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-            />
+            <>
+              <img
+                src={group.posterUrl}
+                alt={group.cleanTitle}
+                loading="lazy"
+                className={`h-full w-full object-cover transition duration-300 ${
+                  isBlurred ? 'scale-110 blur-md' : 'group-hover:scale-105'
+                }`}
+              />
+              {isBlurred && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-zinc-950/35">
+                  <span className="rounded-full border border-rose-500/40 bg-zinc-950/85 px-2.5 py-1 text-[10px] font-semibold text-rose-200 backdrop-blur">
+                    18+ • Safe Blur
+                  </span>
+                </div>
+              )}
+            </>
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-rose-950/50 p-4 text-center">
               <div className={`mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border ${meta.color}`}>

@@ -169,6 +169,8 @@ export function adminUpdateSettings(
     premium_url?: string;
     tmdb_api_key?: string;
     log_channel_id?: number | null;
+    digest_chat_id?: number | null;
+    digest_enabled?: boolean;
     clean_words?: string;
     hidden_categories?: string[];
   }
@@ -177,6 +179,15 @@ export function adminUpdateSettings(
     method: 'PATCH',
     headers: adminHeaders(adminKey),
     body: JSON.stringify(payload),
+  });
+}
+
+export function adminSendDigest(
+  adminKey: string
+): Promise<{ sent: boolean; count: number; message: string }> {
+  return request('/api/admin/digest', {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
   });
 }
 

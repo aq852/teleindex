@@ -6,6 +6,8 @@ export interface ParsedTitleInfo {
   groupKey: string;
   quality: string | null;
   tag: string | null;
+  season: number | null;
+  episode: number | null;
 }
 
 export interface GroupedFileItem {
@@ -14,6 +16,8 @@ export interface GroupedFileItem {
   category: FileItem['category'];
   latestDate: string;
   qualities: string[];
+  seasons: number[];
+  isSeries: boolean;
   totalSize: number;
   posterUrl?: string | null;
   rating?: number | null;
@@ -23,7 +27,7 @@ export interface GroupedFileItem {
 }
 
 const QUALITY_RE = /\b(2160p|4k|1080p|720p|540p|480p|360p)\b/i;
-const SEASON_EP_RE = /\b(S\d{1,2})\s*E\d{1,3}\b/i;
+const SEASON_EP_RE = /\bS(\d{1,2})\s*E(\d{1,3})\b/i;
 const PART_RE = /\b(part\s*\d+|cd\s*\d+|disc\s*\d+)\b/i;
 const PROMO_PREFIX_RE =
   /^(?:@[A-Za-z0-9_]+(?:\s+(?:4x|team|hub|club|world|movies?|channel|links?|network|official))*\s*[-_|:•]*\s*|(?:https?:\/\/\S+|www\.[A-Za-z0-9.-]+\.[a-z]{2,5})\s*[-_|:•]*\s*)/i;
@@ -47,9 +51,11 @@ export function parseFileTitle(
     : null;
 
   const partMatch = fileName.match(PART_RE);
-  const epMatch = fileName.match(/\b(S\d{1,2}\s*E\d{1,3})\b/i);
+  const epMatch = fileName.match(/\bS(\d{1,2})\s*E(\d{1,3})\b/i);
+  const season = epMatch ? parseInt(epMatch[1], 10) : null;
+  const episode = epMatch ? parseInt(epMatch[2], 10) : null;
   const tag = epMatch
-    ? epMatch[1].replace(/\s+/g, '').toUpperCase()
+    ? `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`
     : partMatch
       ? partMatch[1].replace(/\s+/g, ' ')
       : null;
@@ -66,10 +72,10 @@ export function parseFileTitle(
   base = base.replace(BRACKET_PROMO_RE, ' ').replace(PROMO_PREFIX_RE, '').replace(MENTION_RE, ' ');
   base = base.replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-  // If it's a series episode like "The Court S01E63 ...", group by "The Court S01"
+  // If it's a series episode like "The Court S01E63 ...", group all seasons/episodes under "The Court"
   const seMatch = base.match(SEASON_EP_RE);
-  if (seMatch && seMatch.index !== undefined) {
-    base = `${base.slice(0, seMatch.index).trim()} ${seMatch[1].toUpperCase()}`.trim();
+  if (seMatch && seMatch.index !== undefined && seMatch.index > 1) {
+    base = base.slice(0, seMatch.index).trim();
   } else {
     // Cut at first release/codec/quality/language token if present after the title
     const cutMatch = base.match(CUT_TOKENS_RE);
@@ -85,7 +91,7 @@ export function parseFileTitle(
   }
 
   const groupKey = base.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  return { cleanTitle: base, groupKey: groupKey || fileName.toLowerCase(), quality, tag };
+  return { cleanTitle: base, groupKey: groupKey || fileName.toLowerCase(), quality, tag, season, episode };
 }
 
 export function groupFilesByTitle(
@@ -106,6 +112,8 @@ export function groupFilesByTitle(
         category: item.category,
         latestDate: item.message_date,
         qualities: parsed.quality ? [parsed.quality] : [],
+        seasons: parsed.season !== null ? [parsed.season] : [],
+        isSeries: parsed.season !== null,
         totalSize: item.file_size,
         posterUrl: resolveMediaUrl(item.poster_url),
         rating: item.tmdb_rating || null,
@@ -127,6 +135,11 @@ export function groupFilesByTitle(
       }
       if (parsed.quality && !existing.qualities.includes(parsed.quality)) {
         existing.qualities.push(parsed.quality);
+      }
+      if (parsed.season !== null && !existing.seasons.includes(parsed.season)) {
+        existing.seasons.push(parsed.season);
+        existing.seasons.sort((a, b) => a - b);
+        existing.isSeries = true;
       }
       if (new Date(item.message_date).getTime() > new Date(existing.latestDate).getTime()) {
         existing.latestDate = item.message_date;

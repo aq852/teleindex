@@ -362,3 +362,41 @@ async def test_start_enforces_fsub_and_shows_portal_and_request_buttons():
     kb = tg_ok.sent_messages[0][2].inline_keyboard
     assert "portal" in kb[0][0].text.lower()
     assert "request" in kb[1][0].text.lower()
+
+
+@pytest.mark.asyncio
+async def test_season_delivery_in_order():
+    from app.bot_handlers import handle_season_delivery
+
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_season_delivery"])
+    await db.ensure_indexes()
+
+    sid_e2, _ = await db.upsert_file(
+        {
+            "chat_id": -100777,
+            "message_id": 202,
+            "file_id": "f_e2",
+            "file_unique_id": "u_e2",
+            "file_name": "The.Court.S01E02.720p.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    await db.upsert_file(
+        {
+            "chat_id": -100777,
+            "message_id": 201,
+            "file_id": "f_e1",
+            "file_unique_id": "u_e1",
+            "file_name": "The.Court.S01E01.720p.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    tg = FakeClient()
+    await handle_season_delivery(tg, db, user_id=99, reply_target=99, short_id=sid_e2, season_num=1)
+    assert [c[2] for c in tg.copied] == [201, 202]
