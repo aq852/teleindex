@@ -123,7 +123,7 @@ export function FileCard({ group, viewMode, onSelect }: FileCardProps) {
     >
       <div>
         {group.posterUrl ? (
-          <div className="relative h-48 w-full overflow-hidden bg-slate-900">
+          <div className="relative aspect-[2/3] w-full overflow-hidden bg-slate-900">
             <img
               src={group.posterUrl}
               alt={group.cleanTitle}

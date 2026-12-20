@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,14 @@ from fastapi.staticfiles import StaticFiles
 from app.config import Settings
 from app.db import Database
 from app.extractor import build_channel_link
-from app.models import BackfillIn, ChannelIn, FileUpdateIn, SettingsUpdateIn
+from app.models import (
+    BackfillIn,
+    ChannelIn,
+    FileUpdateIn,
+    PremiumUserIn,
+    SettingsUpdateIn,
+)
+from app.tmdb import fetch_tmdb_metadata
 
 
 def _enrich_file(
@@ -87,10 +95,22 @@ def create_api_app(
             "has_tmdb_key": bool((gs.get("tmdb_api_key") or settings.TMDB_API_KEY or "").strip()),
         }
 
+    @app.get("/api/premium-status")
+    async def premium_status(user_id: int = Query(...)) -> dict[str, Any]:
+        doc = await db.get_premium_user(user_id)
+        if not doc:
+            return {"is_premium": False, "expires_at": None}
+        return {"is_premium": True, "expires_at": doc["expires_at"]}
+
     @app.get("/api/trending")
-    async def get_trending(limit: int = Query(default=12, ge=1, le=30)) -> list[dict[str, Any]]:
+    async def get_trending(
+        limit: int = Query(default=12, ge=1, le=30),
+        user_id: int | None = Query(default=None),
+    ) -> list[dict[str, Any]]:
         gs = await db.get_global_settings()
         prem = bool(gs.get("premium_channel_enabled", False))
+        if prem and user_id is not None and await db.is_premium_user(user_id):
+            prem = False
         items = await db.get_trending_files(limit=limit)
         return [_enrich_file(item, bot_username, prem) for item in items]
 
@@ -101,9 +121,12 @@ def create_api_app(
         q: str | None = Query(default=None),
         category: str | None = Query(default=None),
         sort: str = Query(default="newest", pattern="^(newest|oldest|largest)$"),
+        user_id: int | None = Query(default=None),
     ) -> dict[str, Any]:
         gs = await db.get_global_settings()
         prem = bool(gs.get("premium_channel_enabled", False))
+        if prem and user_id is not None and await db.is_premium_user(user_id):
+            prem = False
         items, total = await db.list_files(
             page=page, limit=limit, q=q, category=category, sort=sort
         )
@@ -115,12 +138,17 @@ def create_api_app(
         }
 
     @app.get("/api/files/{short_id}")
-    async def get_file(short_id: str) -> dict[str, Any]:
+    async def get_file(
+        short_id: str,
+        user_id: int | None = Query(default=None),
+    ) -> dict[str, Any]:
         doc = await db.get_file(short_id, include_hidden=False)
         if not doc:
             raise HTTPException(status_code=404, detail="File not found")
         gs = await db.get_global_settings()
         prem = bool(gs.get("premium_channel_enabled", False))
+        if prem and user_id is not None and await db.is_premium_user(user_id):
+            prem = False
         return _enrich_file(doc, bot_username, prem)
 
     @app.get("/api/stats")
@@ -171,6 +199,55 @@ def create_api_app(
     @app.patch("/api/admin/settings", dependencies=[Depends(require_admin)])
     async def admin_update_settings(payload: SettingsUpdateIn) -> dict[str, Any]:
         return await db.update_global_settings(payload.model_dump())
+
+    @app.get("/api/admin/premium", dependencies=[Depends(require_admin)])
+    async def admin_list_premium() -> list[dict[str, Any]]:
+        return await db.list_premium_users()
+
+    @app.post("/api/admin/premium", dependencies=[Depends(require_admin)])
+    async def admin_add_premium(payload: PremiumUserIn) -> dict[str, Any]:
+        return await db.add_premium_user(payload.user_id, payload.days, payload.note)
+
+    @app.delete("/api/admin/premium/{user_id}", dependencies=[Depends(require_admin)])
+    async def admin_remove_premium(user_id: int) -> dict[str, bool]:
+        return {"removed": await db.remove_premium_user(user_id)}
+
+    sync_state: dict[str, Any] = {"running": False, "updated": 0, "checked": 0}
+
+    @app.get("/api/admin/tmdb-sync", dependencies=[Depends(require_admin)])
+    async def admin_tmdb_sync_status() -> dict[str, Any]:
+        return sync_state
+
+    @app.post("/api/admin/tmdb-sync", dependencies=[Depends(require_admin)])
+    async def admin_start_tmdb_sync() -> dict[str, Any]:
+        gs = await db.get_global_settings()
+        tmdb_key = (gs.get("tmdb_api_key") or settings.TMDB_API_KEY or "").strip()
+        if not tmdb_key:
+            raise HTTPException(status_code=400, detail="TMDB API key is not configured")
+        if sync_state["running"]:
+            return {"started": False, **sync_state}
+
+        async def _run_sync() -> None:
+            sync_state["running"] = True
+            sync_state["updated"] = 0
+            sync_state["checked"] = 0
+            try:
+                cursor = db.files.find(
+                    {"poster_url": {"$in": [None, ""]}, "category": {"$ne": "adult"}},
+                    {"short_id": 1, "file_name": 1},
+                )
+                async for doc in cursor:
+                    sync_state["checked"] += 1
+                    meta = await fetch_tmdb_metadata(doc["file_name"], tmdb_key)
+                    if meta and meta.get("poster_url"):
+                        await db.update_file(doc["short_id"], meta)
+                        sync_state["updated"] += 1
+                    await asyncio.sleep(0.05)
+            finally:
+                sync_state["running"] = False
+
+        asyncio.create_task(_run_sync())
+        return {"started": True}
 
     @app.delete("/api/admin/files", dependencies=[Depends(require_admin)])
     async def admin_bulk_delete_files(

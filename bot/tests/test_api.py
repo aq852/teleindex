@@ -238,3 +238,56 @@ async def test_adult_isolation_premium_mode_and_bulk_delete():
         del_all = await ac.delete("/api/admin/files?confirm=DELETE_ALL", headers=headers)
         assert del_all.status_code == 200
         assert del_all.json()["deleted"] == 1
+
+
+@pytest.mark.asyncio
+async def test_premium_users_expiry_and_unlock():
+    from datetime import timedelta
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_premium_users_test"])
+    await db.ensure_indexes()
+
+    sid, _ = await db.upsert_file(
+        {
+            "chat_id": -100123456,
+            "message_id": 55,
+            "file_id": "f55",
+            "file_unique_id": "u55",
+            "file_name": "VIP.Movie.2026.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    settings = Settings(ADMIN_API_KEY="vip-key", ALLOWED_ORIGINS="*")
+    api = create_api_app(db=db, settings=settings, backfill_manager=None, bot_username="mybot")
+    headers = {"X-Admin-Key": "vip-key"}
+
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        await ac.patch(
+            "/api/admin/settings",
+            headers=headers,
+            json={"premium_channel_enabled": True, "premium_url": "https://t.me/vip"},
+        )
+        # Add active premium user 888
+        res_add = await ac.post(
+            "/api/admin/premium",
+            headers=headers,
+            json={"user_id": 888, "days": 30, "note": "VIP"},
+        )
+        assert res_add.status_code == 200
+
+        # Non-premium sees empty channel_link; premium user_id=888 sees channel_link!
+        free_file = (await ac.get(f"/api/files/{sid}")).json()
+        assert free_file["channel_link"] == ""
+        vip_file = (await ac.get(f"/api/files/{sid}?user_id=888")).json()
+        assert vip_file["channel_link"] == "https://t.me/c/123456/55"
+
+        # Expired premium user auto-cleans
+        await db.premium_users.update_one(
+            {"user_id": 888},
+            {"$set": {"expires_at": datetime.now(timezone.utc) - timedelta(seconds=10)}},
+        )
+        status_after = (await ac.get("/api/premium-status?user_id=888")).json()
+        assert status_after["is_premium"] is False

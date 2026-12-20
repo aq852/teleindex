@@ -1,6 +1,6 @@
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
@@ -18,6 +18,7 @@ class Database:
         self.index_jobs = db["index_jobs"]
         self.pending_deletes = db["pending_deletes"]
         self.bot_users = db["bot_users"]
+        self.premium_users = db["premium_users"]
 
     async def ensure_indexes(self) -> None:
         await self.files.create_index("short_id", unique=True)
@@ -30,6 +31,8 @@ class Database:
         await self.index_jobs.create_index("job_id", unique=True)
         await self.pending_deletes.create_index("delete_at")
         await self.bot_users.create_index("user_id", unique=True)
+        await self.premium_users.create_index("user_id", unique=True)
+        await self.premium_users.create_index("expires_at")
 
     async def upsert_file(self, doc: dict[str, Any]) -> tuple[str, bool]:
         now = datetime.now(timezone.utc)
@@ -258,6 +261,63 @@ class Database:
 
     async def count_bot_users(self) -> int:
         return await self.bot_users.count_documents({})
+
+    async def add_premium_user(
+        self, user_id: int, days: int, note: str = ""
+    ) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        existing = await self.premium_users.find_one({"user_id": user_id})
+        base = now
+        if existing and existing.get("expires_at"):
+            exp = existing["expires_at"]
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            if exp > now:
+                base = exp
+        expires_at = base + timedelta(days=days)
+        await self.premium_users.update_one(
+            {"user_id": user_id},
+            {
+                "$set": {
+                    "user_id": user_id,
+                    "expires_at": expires_at,
+                    "note": note,
+                    "updated_at": now,
+                },
+                "$setOnInsert": {"added_at": now},
+            },
+            upsert=True,
+        )
+        return await self.premium_users.find_one({"user_id": user_id}, {"_id": 0})
+
+    async def remove_premium_user(self, user_id: int) -> bool:
+        res = await self.premium_users.delete_one({"user_id": user_id})
+        return res.deleted_count > 0
+
+    async def get_premium_user(self, user_id: int) -> dict[str, Any] | None:
+        doc = await self.premium_users.find_one({"user_id": user_id}, {"_id": 0})
+        if not doc:
+            return None
+        exp = doc.get("expires_at")
+        if exp:
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            if exp <= datetime.now(timezone.utc):
+                await self.premium_users.delete_one({"user_id": user_id})
+                return None
+        return doc
+
+    async def is_premium_user(self, user_id: int) -> bool:
+        return (await self.get_premium_user(user_id)) is not None
+
+    async def list_premium_users(self) -> list[dict[str, Any]]:
+        now = datetime.now(timezone.utc)
+        await self.premium_users.delete_many({"expires_at": {"$lte": now}})
+        return (
+            await self.premium_users.find({}, {"_id": 0})
+            .sort("expires_at", ASCENDING)
+            .to_list(length=500)
+        )
 
     async def get_global_settings(self) -> dict[str, Any]:
         doc = await self.settings.find_one_and_update(

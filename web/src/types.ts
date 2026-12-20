@@ -87,3 +87,10 @@ export interface IndexJobItem {
   updated_at: string;
   error?: string | null;
 }
+
+export interface PremiumUserItem {
+  user_id: number;
+  expires_at: string;
+  note?: string;
+  added_at?: string;
+}

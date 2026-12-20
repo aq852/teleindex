@@ -2,6 +2,7 @@ import type {
   ChannelItem,
   FileItem,
   IndexJobItem,
+  PremiumUserItem,
   PublicConfig,
   StatsResponse,
 } from '../types';
@@ -21,12 +22,20 @@ export function fetchPublicConfig(): Promise<PublicConfig> {
   return request<PublicConfig>('/api/public-config');
 }
 
-export function fetchTrending(): Promise<FileItem[]> {
-  return request<FileItem[]>('/api/trending');
+export function fetchTrending(userId?: string | null): Promise<FileItem[]> {
+  const qs = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+  return request<FileItem[]>(`/api/trending${qs}`);
 }
 
-export function fetchFileById(shortId: string): Promise<FileItem> {
-  return request<FileItem>(`/api/files/${shortId}`);
+export function fetchFileById(shortId: string, userId?: string | null): Promise<FileItem> {
+  const qs = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+  return request<FileItem>(`/api/files/${shortId}${qs}`);
+}
+
+export function fetchPremiumStatus(
+  userId: string
+): Promise<{ is_premium: boolean; expires_at: string | null }> {
+  return request(`/api/premium-status?user_id=${encodeURIComponent(userId)}`);
 }
 
 export function fetchStats(): Promise<StatsResponse> {
@@ -39,6 +48,7 @@ export function fetchFiles(params: {
   q?: string;
   category?: string;
   sort?: 'newest' | 'oldest' | 'largest';
+  userId?: string | null;
 }): Promise<{ items: FileItem[]; total: number; page: number; limit: number }> {
   const qs = new URLSearchParams();
   if (params.page) qs.set('page', String(params.page));
@@ -46,6 +56,7 @@ export function fetchFiles(params: {
   if (params.q?.trim()) qs.set('q', params.q.trim());
   if (params.category && params.category !== 'all') qs.set('category', params.category);
   if (params.sort) qs.set('sort', params.sort);
+  if (params.userId) qs.set('user_id', params.userId);
   return request(`/api/files?${qs.toString()}`);
 }
 
@@ -184,4 +195,44 @@ export function adminBulkDeleteFiles(
     method: 'DELETE',
     headers: adminHeaders(adminKey),
   });
+}
+
+export function adminListPremium(adminKey: string): Promise<PremiumUserItem[]> {
+  return request('/api/admin/premium', { headers: adminHeaders(adminKey) });
+}
+
+export function adminAddPremium(
+  adminKey: string,
+  payload: { user_id: number; days: number; note?: string }
+): Promise<PremiumUserItem> {
+  return request('/api/admin/premium', {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function adminRemovePremium(
+  adminKey: string,
+  userId: number
+): Promise<{ removed: boolean }> {
+  return request(`/api/admin/premium/${userId}`, {
+    method: 'DELETE',
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminStartTmdbSync(
+  adminKey: string
+): Promise<{ started: boolean; running?: boolean; updated?: number; checked?: number }> {
+  return request('/api/admin/tmdb-sync', {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminGetTmdbSyncStatus(
+  adminKey: string
+): Promise<{ running: boolean; updated: number; checked: number }> {
+  return request('/api/admin/tmdb-sync', { headers: adminHeaders(adminKey) });
 }

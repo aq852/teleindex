@@ -31,6 +31,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack }: FileDetailPage
     premium_channel_enabled: false,
     premium_url: '',
   });
+  const vipUserId = localStorage.getItem('teleindex_vip_uid') || null;
   const [loading, setLoading] = useState(!initialGroup);
   const [copied, setCopied] = useState(false);
 
@@ -47,7 +48,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack }: FileDetailPage
 
     let active = true;
     setLoading(true);
-    fetchFileById(shortId)
+    fetchFileById(shortId, vipUserId)
       .then(async (item: FileItem) => {
         if (!active) return;
         const parsed = parseFileTitle(item.file_name, item.caption);
@@ -58,6 +59,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack }: FileDetailPage
             limit: 40,
             q: parsed.cleanTitle,
             category: item.category,
+            userId: vipUserId,
           });
           const grouped = groupFilesByTitle(res.items);
           const matched = grouped.find((g) =>
@@ -141,7 +143,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack }: FileDetailPage
       : 'Delivered via Telegram Bot';
 
   const renderChannelButton = (channelUrl: string, fullWidth = false) => {
-    if (config.premium_channel_enabled) {
+    if (config.premium_channel_enabled && !channelUrl) {
       const target = config.premium_url || '#';
       return (
         <a

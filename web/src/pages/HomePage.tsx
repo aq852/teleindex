@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Crown,
   Database as DbIcon,
   Flame,
   LayoutGrid,
@@ -10,7 +11,13 @@ import {
   Settings,
   Sun,
 } from 'lucide-react';
-import { fetchFiles, fetchPublicConfig, fetchStats, fetchTrending } from '../api/client';
+import {
+  fetchFiles,
+  fetchPremiumStatus,
+  fetchPublicConfig,
+  fetchStats,
+  fetchTrending,
+} from '../api/client';
 import { FileCard } from '../components/FileCard';
 import type { FileItem, PublicConfig, StatsResponse } from '../types';
 import { formatBytes } from '../utils/format';
@@ -61,6 +68,10 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   const [adultVerified, setAdultVerified] = useState(
     () => sessionStorage.getItem('teleindex_18_ok') === '1'
   );
+  const [vipUserId, setVipUserId] = useState<string>(
+    () => localStorage.getItem('teleindex_vip_uid') || ''
+  );
+  const [isVip, setIsVip] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -73,8 +84,18 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   useEffect(() => {
     fetchPublicConfig().then(setConfig).catch(() => {});
     fetchStats().then(setStats).catch(() => {});
-    fetchTrending().then(setTrending).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    fetchTrending(vipUserId || null).then(setTrending).catch(() => {});
+    if (vipUserId) {
+      fetchPremiumStatus(vipUserId)
+        .then((res) => setIsVip(res.is_premium))
+        .catch(() => setIsVip(false));
+    } else {
+      setIsVip(false);
+    }
+  }, [vipUserId]);
 
   const effectiveQuery = useMemo(() => {
     if (qualityFilter === 'all') return debouncedQ;
@@ -84,7 +105,14 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetchFiles({ page, limit: 60, q: effectiveQuery, category, sort })
+    fetchFiles({
+      page,
+      limit: 60,
+      q: effectiveQuery,
+      category,
+      sort,
+      userId: vipUserId || null,
+    })
       .then((res) => {
         if (!active) return;
         setFiles(res.items);
@@ -101,7 +129,35 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
     return () => {
       active = false;
     };
-  }, [page, effectiveQuery, category, sort]);
+  }, [page, effectiveQuery, category, sort, vipUserId]);
+
+  const handleVipClick = async () => {
+    const entered = window.prompt(
+      'Enter your Telegram User ID (send /myplan to the bot to get your ID):',
+      vipUserId
+    );
+    if (entered === null) return;
+    const trimmed = entered.trim();
+    if (!trimmed) {
+      localStorage.removeItem('teleindex_vip_uid');
+      setVipUserId('');
+      setIsVip(false);
+      return;
+    }
+    try {
+      const res = await fetchPremiumStatus(trimmed);
+      if (res.is_premium) {
+        localStorage.setItem('teleindex_vip_uid', trimmed);
+        setVipUserId(trimmed);
+        setIsVip(true);
+        window.alert('VIP Premium unlocked!');
+      } else {
+        window.alert('No active Premium plan found for this Telegram User ID.');
+      }
+    } catch {
+      window.alert('Please enter a valid numeric Telegram User ID.');
+    }
+  };
 
   const groupedByTitle = useMemo(() => groupFilesByTitle(files), [files]);
   const trendingGrouped = useMemo(() => groupFilesByTitle(trending), [trending]);
@@ -132,6 +188,20 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                 <span>•</span>
                 <span>{formatBytes(stats.total_size)}</span>
               </div>
+            )}
+            {config.premium_channel_enabled && (
+              <button
+                onClick={handleVipClick}
+                title={isVip ? 'VIP Active' : 'Unlock VIP Premium'}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                  isVip
+                    ? 'border-amber-500/40 bg-amber-500/20 text-amber-400'
+                    : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900'
+                }`}
+              >
+                <Crown className="h-3.5 w-3.5 text-amber-400" />
+                <span className="hidden sm:inline">{isVip ? 'VIP Active' : 'VIP'}</span>
+              </button>
             )}
             <a
               href={requestUrl}
@@ -276,6 +346,20 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
             <p className="mt-1 text-xs text-slate-500">
               Try a different search term or filter, or request this file in our group.
             </p>
+            {config.premium_channel_enabled && (
+              <button
+                onClick={handleVipClick}
+                title={isVip ? 'VIP Active' : 'Unlock VIP Premium'}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                  isVip
+                    ? 'border-amber-500/40 bg-amber-500/20 text-amber-400'
+                    : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900'
+                }`}
+              >
+                <Crown className="h-3.5 w-3.5 text-amber-400" />
+                <span className="hidden sm:inline">{isVip ? 'VIP Active' : 'VIP'}</span>
+              </button>
+            )}
             <a
               href={requestUrl}
               target="_blank"
@@ -299,7 +383,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                 </div>
                 <div className="no-scrollbar flex gap-3 overflow-x-auto pb-2">
                   {trendingGrouped.slice(0, 8).map((item) => (
-                    <div key={`trend-${item.groupKey}`} className="w-64 shrink-0">
+                    <div key={`trend-${item.groupKey}`} className="w-44 shrink-0">
                       <FileCard group={item} viewMode="grid" onSelect={onOpenFile} />
                     </div>
                   ))}
@@ -317,7 +401,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                 <div
                   className={
                     viewMode === 'grid'
-                      ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+                      ? 'grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'
                       : 'space-y-2.5'
                   }
                 >

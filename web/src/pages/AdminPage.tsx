@@ -4,9 +4,10 @@ import { adminListChannels } from '../api/client';
 import { BackfillTab } from '../components/admin/BackfillTab';
 import { ChannelsTab } from '../components/admin/ChannelsTab';
 import { FilesTab } from '../components/admin/FilesTab';
+import { PremiumTab } from '../components/admin/PremiumTab';
 import { SettingsTab } from '../components/admin/SettingsTab';
 
-type Tab = 'channels' | 'backfill' | 'files' | 'settings';
+type Tab = 'channels' | 'backfill' | 'files' | 'premium' | 'settings';
 
 export function AdminPage({ onBack }: { onBack: () => void }) {
   const [adminKey, setAdminKey] = useState(
@@ -94,12 +95,13 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
       </header>
 
       <div className="mx-auto max-w-6xl px-4 py-6">
-        <div className="mb-6 flex gap-2 border-b border-slate-800 pb-3">
+        <div className="mb-6 flex flex-wrap gap-2 border-b border-slate-800 pb-3">
           {(
             [
               ['channels', 'Channels & Force Join'],
               ['backfill', 'Historical Backfill'],
               ['files', 'Manage Files'],
+              ['premium', 'Premium Users'],
               ['settings', 'Settings'],
             ] as const
           ).map(([id, label]) => (
@@ -120,6 +122,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
         {tab === 'channels' && <ChannelsTab adminKey={adminKey} />}
         {tab === 'backfill' && <BackfillTab adminKey={adminKey} />}
         {tab === 'files' && <FilesTab adminKey={adminKey} />}
+        {tab === 'premium' && <PremiumTab adminKey={adminKey} />}
         {tab === 'settings' && <SettingsTab adminKey={adminKey} />}
       </div>
     </div>

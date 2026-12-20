@@ -154,3 +154,41 @@ async def test_owner_status_hidden_file_and_long_caption():
     tg_fail = FailingCopyClient(member_status_by_chat={-100555: "owner"})
     await handle_file_delivery(tg_fail, db, user_id=1, reply_target=1, short_id=sid)
     assert any("unable to deliver" in m[1].lower() for m in tg_fail.sent_messages)
+
+
+@pytest.mark.asyncio
+async def test_premium_user_bypasses_force_join_and_auto_delete():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_prem_delivery"])
+    await db.ensure_indexes()
+
+    await db.upsert_channel(
+        {
+            "chat_id": -100555,
+            "title": "FJ",
+            "username": "fj",
+            "role": "force_join",
+        }
+    )
+    await db.update_global_settings({"auto_delete_seconds": 300})
+    sid, _ = await db.upsert_file(
+        {
+            "chat_id": -100111,
+            "message_id": 40,
+            "file_id": "fid_40",
+            "file_unique_id": "uniq_40",
+            "file_name": "Movie.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    await db.add_premium_user(user_id=999, days=7)
+
+    # Even though user 999 is NOT in force_join channel, premium bypasses it and schedules 0 auto-delete
+    tg = FakeClient(fail_chats={-100555})
+    await handle_file_delivery(tg, db, user_id=999, reply_target=999, short_id=sid)
+    assert len(tg.copied) == 1
+    assert tg.copied[0][3] is None
+    due = await db.pop_due_deletes(datetime.now(timezone.utc) + timedelta(days=1))
+    assert len(due) == 0

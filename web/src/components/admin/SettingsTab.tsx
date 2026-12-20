@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Save } from 'lucide-react';
-import { adminGetSettings, adminUpdateSettings } from '../../api/client';
+import { RefreshCw, Save } from 'lucide-react';
+import {
+  adminGetSettings,
+  adminGetTmdbSyncStatus,
+  adminStartTmdbSync,
+  adminUpdateSettings,
+} from '../../api/client';
 
 export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [siteTitle, setSiteTitle] = useState('TeleIndex');
@@ -13,6 +18,11 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [premiumChannelEnabled, setPremiumChannelEnabled] = useState(false);
   const [premiumUrl, setPremiumUrl] = useState('');
   const [saved, setSaved] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<{
+    running: boolean;
+    updated: number;
+    checked: number;
+  } | null>(null);
 
   useEffect(() => {
     adminGetSettings(adminKey).then((cfg) => {
@@ -26,7 +36,26 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setPremiumChannelEnabled(Boolean(cfg.premium_channel_enabled));
       setPremiumUrl(cfg.premium_url || '');
     });
+    adminGetTmdbSyncStatus(adminKey).then(setSyncStatus).catch(() => {});
   }, [adminKey]);
+
+  useEffect(() => {
+    if (!syncStatus?.running) return;
+    const t = setInterval(() => {
+      adminGetTmdbSyncStatus(adminKey).then(setSyncStatus).catch(() => {});
+    }, 2500);
+    return () => clearInterval(t);
+  }, [adminKey, syncStatus?.running]);
+
+  const handleSyncTmdb = async () => {
+    try {
+      await adminStartTmdbSync(adminKey);
+      const st = await adminGetTmdbSyncStatus(adminKey);
+      setSyncStatus(st);
+    } catch (err) {
+      window.alert(String(err));
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,13 +112,30 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
         <label className="mb-1 block text-xs font-medium text-slate-400">
           TMDB API Key (optional — auto-fetches movie posters &amp; ratings)
         </label>
-        <input
-          type="password"
-          value={tmdbApiKey}
-          onChange={(e) => setTmdbApiKey(e.target.value)}
-          placeholder="Paste your TMDB v3 API Key"
-          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
-        />
+        <div className="flex gap-2">
+          <input
+            type="password"
+            value={tmdbApiKey}
+            onChange={(e) => setTmdbApiKey(e.target.value)}
+            placeholder="Paste your TMDB v3 API Key"
+            className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+          />
+          <button
+            type="button"
+            onClick={handleSyncTmdb}
+            disabled={syncStatus?.running}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-sky-400 hover:bg-slate-800 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncStatus?.running ? 'animate-spin' : ''}`} />
+            {syncStatus?.running ? 'Syncing...' : 'Sync Old Files'}
+          </button>
+        </div>
+        {syncStatus && (syncStatus.running || syncStatus.checked > 0) && (
+          <p className="mt-1 text-[11px] text-slate-400">
+            {syncStatus.running ? 'Syncing posters... ' : 'Last sync: '}
+            Checked {syncStatus.checked} • Updated {syncStatus.updated}
+          </p>
+        )}
       </div>
 
       <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">

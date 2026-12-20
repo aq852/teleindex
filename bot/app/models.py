@@ -79,3 +79,9 @@ class FileUpdateIn(BaseModel):
     hidden: bool | None = None
     file_name: str | None = Field(default=None, min_length=1, max_length=255)
     category: FileCategory | None = None
+
+
+class PremiumUserIn(BaseModel):
+    user_id: int
+    days: int = Field(ge=1, le=3650)
+    note: str = Field(default="", max_length=120)

@@ -64,26 +64,28 @@ async def handle_file_delivery(
         )
         return
 
-    missing = await check_force_join(client, db, user_id)
-    if missing:
-        buttons = []
-        for ch in missing:
-            url = _channel_join_url(ch)
-            label = ch.get("title") or ch.get("username") or "Join Channel"
-            if url:
-                buttons.append([InlineKeyboardButton(f"Join {label}", url=url)])
-        buttons.append(
-            [InlineKeyboardButton("Verify & Get File", callback_data=f"verify_{short_id}")]
-        )
-        await client.send_message(
-            reply_target,
-            "Please join the required channel(s) below first, then tap Verify & Get File.",
-            reply_markup=InlineKeyboardMarkup(buttons),
-        )
-        return
+    is_premium = await db.is_premium_user(user_id)
+    if not is_premium:
+        missing = await check_force_join(client, db, user_id)
+        if missing:
+            buttons = []
+            for ch in missing:
+                url = _channel_join_url(ch)
+                label = ch.get("title") or ch.get("username") or "Join Channel"
+                if url:
+                    buttons.append([InlineKeyboardButton(f"Join {label}", url=url)])
+            buttons.append(
+                [InlineKeyboardButton("Verify & Get File", callback_data=f"verify_{short_id}")]
+            )
+            await client.send_message(
+                reply_target,
+                "Please join the required channel(s) below first, then tap Verify & Get File.",
+                reply_markup=InlineKeyboardMarkup(buttons),
+            )
+            return
 
     settings = await db.get_global_settings()
-    delete_after = int(settings.get("auto_delete_seconds", 300))
+    delete_after = 0 if is_premium else int(settings.get("auto_delete_seconds", 300))
 
     caption = None
     if delete_after > 0:
@@ -215,6 +217,51 @@ def register_handlers(
             callback_query.from_user.id,
             callback_query.message.chat.id,
             short_id,
+        )
+
+    @app.on_message(filters.command("myplan") & filters.private)
+    async def on_myplan_cmd(client: Any, message: Any) -> None:
+        if not message.from_user:
+            return
+        prem = await db.get_premium_user(message.from_user.id)
+        if prem:
+            exp = prem["expires_at"].strftime("%Y-%m-%d %H:%M UTC")
+            await message.reply_text(
+                f"You have **Premium** access!\nExpires: `{exp}`\nYour User ID: `{message.from_user.id}`"
+            )
+        else:
+            await message.reply_text(
+                f"You are on the **Free** plan.\nYour User ID: `{message.from_user.id}`"
+            )
+
+    @app.on_message(filters.command("addpremium") & filters.private)
+    async def on_addpremium_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        parts = (message.text or "").split()
+        if len(parts) < 3 or not parts[1].lstrip("-").isdigit() or not parts[2].isdigit():
+            await message.reply_text("Usage: `/addpremium <user_id> <days>`")
+            return
+        uid = int(parts[1])
+        days = max(1, int(parts[2]))
+        doc = await db.add_premium_user(uid, days)
+        exp = doc["expires_at"].strftime("%Y-%m-%d %H:%M UTC")
+        await message.reply_text(f"Added Premium for `{uid}` ({days} days). Expires: `{exp}`")
+
+    @app.on_message(filters.command("removepremium") & filters.private)
+    async def on_removepremium_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        parts = (message.text or "").split()
+        if len(parts) < 2 or not parts[1].lstrip("-").isdigit():
+            await message.reply_text("Usage: `/removepremium <user_id>`")
+            return
+        uid = int(parts[1])
+        removed = await db.remove_premium_user(uid)
+        await message.reply_text(
+            f"Removed Premium for `{uid}`." if removed else f"`{uid}` was not a Premium user."
         )
 
     @app.on_message(filters.command("stats") & filters.private)
