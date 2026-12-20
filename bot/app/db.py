@@ -125,6 +125,8 @@ class Database:
             query["hidden"] = {"$ne": True}
         if category and category != "all":
             query["category"] = category
+        elif not include_hidden:
+            query["category"] = {"$ne": "adult"}
         if q and q.strip():
             pattern = re.escape(q.strip())
             query["$or"] = [
@@ -159,10 +161,19 @@ class Database:
         res = await self.files.delete_one({"short_id": short_id})
         return res.deleted_count > 0
 
+    async def delete_all_files(self) -> int:
+        res = await self.files.delete_many({})
+        return res.deleted_count
+
+    async def delete_files_by_channel(self, chat_id: int) -> int:
+        res = await self.files.delete_many({"chat_id": chat_id})
+        return res.deleted_count
+
     async def get_stats(self) -> dict[str, Any]:
-        total_files = await self.files.count_documents({"hidden": {"$ne": True}})
+        public_filter = {"hidden": {"$ne": True}, "category": {"$ne": "adult"}}
+        total_files = await self.files.count_documents(public_filter)
         pipeline = [
-            {"$match": {"hidden": {"$ne": True}}},
+            {"$match": public_filter},
             {
                 "$group": {
                     "_id": "$category",
@@ -191,6 +202,7 @@ class Database:
             "username": doc.get("username"),
             "invite_link": doc.get("invite_link"),
             "role": doc.get("role", "index_source"),
+            "is_adult": bool(doc.get("is_adult", False)),
             "added_at": now,
         }
         await self.channels.update_one(
@@ -211,7 +223,11 @@ class Database:
     async def get_trending_files(self, limit: int = 12) -> list[dict[str, Any]]:
         cursor = (
             self.files.find(
-                {"hidden": {"$ne": True}, "clicks": {"$gt": 0}},
+                {
+                    "hidden": {"$ne": True},
+                    "category": {"$ne": "adult"},
+                    "clicks": {"$gt": 0},
+                },
                 {"_id": 0},
             )
             .sort([("clicks", DESCENDING), ("message_date", DESCENDING)])
@@ -259,6 +275,9 @@ class Database:
                     ),
                     "web_url": "",
                     "request_group_url": "https://t.me/aksearch",
+                    "premium_channel_enabled": False,
+                    "premium_url": "",
+                    "tmdb_api_key": "",
                 }
             },
             upsert=True,
@@ -271,6 +290,9 @@ class Database:
         )
         doc.setdefault("web_url", "")
         doc.setdefault("request_group_url", "https://t.me/aksearch")
+        doc.setdefault("premium_channel_enabled", False)
+        doc.setdefault("premium_url", "")
+        doc.setdefault("tmdb_api_key", "")
         return doc
 
     async def update_global_settings(self, updates: dict[str, Any]) -> dict[str, Any]:

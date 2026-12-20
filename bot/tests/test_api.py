@@ -160,3 +160,81 @@ async def test_trending_and_request_group_config():
         trending = (await ac.get("/api/trending")).json()
         assert len(trending) == 1
         assert trending[0]["short_id"] == sid
+
+
+@pytest.mark.asyncio
+async def test_adult_isolation_premium_mode_and_bulk_delete():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_adult_prem_test"])
+    await db.ensure_indexes()
+
+    sid_pub, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 1,
+            "file_id": "f1",
+            "file_unique_id": "u1",
+            "file_name": "Clean.Movie.2026.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    sid_18, _ = await db.upsert_file(
+        {
+            "chat_id": -1002,
+            "message_id": 2,
+            "file_id": "f2",
+            "file_unique_id": "u2",
+            "file_name": "Adult.Clip.mkv",
+            "file_size": 2000,
+            "category": "adult",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    settings = Settings(ADMIN_API_KEY="secret-k", ALLOWED_ORIGINS="*")
+    api = create_api_app(db=db, settings=settings, backfill_manager=None, bot_username="mybot")
+    headers = {"X-Admin-Key": "secret-k"}
+
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        # 18+ excluded from default feed
+        res_all = (await ac.get("/api/files")).json()
+        assert res_all["total"] == 1
+        assert res_all["items"][0]["short_id"] == sid_pub
+
+        # 18+ visible only when category=adult
+        res_adult = (await ac.get("/api/files?category=adult")).json()
+        assert res_adult["total"] == 1
+        assert res_adult["items"][0]["short_id"] == sid_18
+
+        # Premium mode hides channel_link, and tmdb_api_key is never leaked in public-config
+        await ac.patch(
+            "/api/admin/settings",
+            headers=headers,
+            json={
+                "premium_channel_enabled": True,
+                "premium_url": "https://t.me/vip_join",
+                "tmdb_api_key": "secret-tmdb-key",
+            },
+        )
+        pub_cfg = (await ac.get("/api/public-config")).json()
+        assert pub_cfg["premium_channel_enabled"] is True
+        assert pub_cfg["premium_url"] == "https://t.me/vip_join"
+        assert pub_cfg["has_tmdb_key"] is True
+        assert "tmdb_api_key" not in pub_cfg
+
+        res_prem = (await ac.get("/api/files")).json()
+        assert res_prem["items"][0]["channel_link"] == ""
+
+        # Bulk delete by channel
+        del_ch = await ac.delete("/api/admin/files?chat_id=-1002", headers=headers)
+        assert del_ch.status_code == 200
+        assert del_ch.json()["deleted"] == 1
+
+        # Bulk delete all requires confirm=DELETE_ALL
+        del_bad = await ac.delete("/api/admin/files", headers=headers)
+        assert del_bad.status_code == 400
+        del_all = await ac.delete("/api/admin/files?confirm=DELETE_ALL", headers=headers)
+        assert del_all.status_code == 200
+        assert del_all.json()["deleted"] == 1

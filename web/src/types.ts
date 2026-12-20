@@ -6,6 +6,7 @@ export type FileCategory =
   | 'image'
   | 'app'
   | 'direct_link'
+  | 'adult'
   | 'other';
 
 export interface DirectLinkItem {
@@ -51,6 +52,10 @@ export interface PublicConfig {
   welcome_message?: string;
   web_url?: string;
   request_group_url?: string;
+  premium_channel_enabled?: boolean;
+  premium_url?: string;
+  has_tmdb_key?: boolean;
+  tmdb_api_key?: string;
 }
 
 export interface StatsResponse {
@@ -65,6 +70,7 @@ export interface ChannelItem {
   username?: string | null;
   invite_link?: string | null;
   role: 'index_source' | 'force_join' | 'both';
+  is_adult?: boolean;
   added_at: string;
 }
 

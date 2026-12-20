@@ -310,13 +310,17 @@ def register_handlers(
     )
     async def on_channel_media(client: Any, message: Any) -> None:
         sources = await db.list_channels(role="index_source")
-        source_ids = {ch["chat_id"] for ch in sources}
-        if message.chat.id not in source_ids:
+        source_map = {ch["chat_id"]: ch for ch in sources}
+        if message.chat.id not in source_map:
             return
         meta = extract_file_metadata(message)
         if meta:
-            if settings.TMDB_API_KEY:
-                tmdb = await fetch_tmdb_metadata(meta["file_name"], settings.TMDB_API_KEY)
+            if source_map[message.chat.id].get("is_adult"):
+                meta["category"] = "adult"
+            gs = await db.get_global_settings()
+            tmdb_key = (gs.get("tmdb_api_key") or settings.TMDB_API_KEY or "").strip()
+            if tmdb_key and meta.get("category") != "adult":
+                tmdb = await fetch_tmdb_metadata(meta["file_name"], tmdb_key)
                 if tmdb:
                     meta.update(tmdb)
             short_id, created = await db.upsert_file(meta)

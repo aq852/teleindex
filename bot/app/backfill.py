@@ -79,6 +79,13 @@ class BackfillManager:
         indexed_count = 0
         skipped_count = 0
         try:
+            channels = await self.db.list_channels()
+            is_adult_chan = any(
+                ch["chat_id"] == chat_id and ch.get("is_adult") for ch in channels
+            )
+            gs = await self.db.get_global_settings()
+            tmdb_key = (gs.get("tmdb_api_key") or self.tmdb_api_key or "").strip()
+
             for cursor in range(start_msg_id, end_msg_id + 1, self.batch_size):
                 batch_end = min(cursor + self.batch_size - 1, end_msg_id)
                 ids = list(range(cursor, batch_end + 1))
@@ -87,10 +94,10 @@ class BackfillManager:
                 for msg in messages:
                     meta = extract_file_metadata(msg)
                     if meta:
-                        if self.tmdb_api_key:
-                            tmdb = await fetch_tmdb_metadata(
-                                meta["file_name"], self.tmdb_api_key
-                            )
+                        if is_adult_chan:
+                            meta["category"] = "adult"
+                        if tmdb_key and meta.get("category") != "adult":
+                            tmdb = await fetch_tmdb_metadata(meta["file_name"], tmdb_key)
                             if tmdb:
                                 meta.update(tmdb)
                         await self.db.upsert_file(meta)

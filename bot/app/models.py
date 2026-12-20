@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field, model_validator
 
 
 FileCategory = Literal[
-    "video", "document", "archive", "audio", "image", "app", "other"
+    "video", "document", "archive", "audio", "image", "app", "direct_link", "adult", "other"
 ]
 ChannelRole = Literal["index_source", "force_join", "both"]
 
@@ -34,6 +34,7 @@ class ChannelIn(BaseModel):
     username: str | None = None
     invite_link: str | None = None
     role: ChannelRole = "index_source"
+    is_adult: bool = False
 
     @model_validator(mode="after")
     def validate_channel_links(self) -> "ChannelIn":
@@ -69,8 +70,12 @@ class SettingsUpdateIn(BaseModel):
     welcome_message: str | None = Field(default=None, max_length=1500)
     web_url: str | None = Field(default=None, max_length=300)
     request_group_url: str | None = Field(default=None, max_length=300)
+    premium_channel_enabled: bool | None = None
+    premium_url: str | None = Field(default=None, max_length=300)
+    tmdb_api_key: str | None = Field(default=None, max_length=120)
 
 
 class FileUpdateIn(BaseModel):
     hidden: bool | None = None
     file_name: str | None = Field(default=None, min_length=1, max_length=255)
+    category: FileCategory | None = None

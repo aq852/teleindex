@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { fetchFiles, fetchPublicConfig, fetchStats, fetchTrending } from '../api/client';
 import { FileCard } from '../components/FileCard';
-import { FileModal } from '../components/FileModal';
 import type { FileItem, PublicConfig, StatsResponse } from '../types';
 import { formatBytes } from '../utils/format';
 import { groupFilesByTime } from '../utils/timeGroup';
@@ -26,6 +25,7 @@ const CATEGORIES = [
   { id: 'audio', label: 'Audio' },
   { id: 'app', label: 'App' },
   { id: 'direct_link', label: 'Direct Links' },
+  { id: 'adult', label: '18+' },
   { id: 'other', label: 'Other' },
 ];
 
@@ -35,9 +35,10 @@ interface HomePageProps {
   darkMode: boolean;
   onToggleDark: () => void;
   onOpenAdmin: () => void;
+  onOpenFile: (group: GroupedFileItem) => void;
 }
 
-export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps) {
+export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: HomePageProps) {
   const [config, setConfig] = useState<PublicConfig>({
     site_title: 'TeleIndex',
     site_subtitle: 'Fast, searchable Telegram file archive',
@@ -57,7 +58,9 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
   const [sort, setSort] = useState<'newest' | 'oldest' | 'largest'>('newest');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [loading, setLoading] = useState(true);
-  const [selectedGroup, setSelectedGroup] = useState<GroupedFileItem | null>(null);
+  const [adultVerified, setAdultVerified] = useState(
+    () => sessionStorage.getItem('teleindex_18_ok') === '1'
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -231,6 +234,14 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
               <button
                 key={cat.id}
                 onClick={() => {
+                  if (cat.id === 'adult' && !adultVerified) {
+                    const ok = window.confirm(
+                      'This category contains 18+ content. Confirm you are 18 or older to view.'
+                    );
+                    if (!ok) return;
+                    sessionStorage.setItem('teleindex_18_ok', '1');
+                    setAdultVerified(true);
+                  }
                   setPage(1);
                   setCategory(cat.id);
                 }}
@@ -289,7 +300,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
                 <div className="no-scrollbar flex gap-3 overflow-x-auto pb-2">
                   {trendingGrouped.slice(0, 8).map((item) => (
                     <div key={`trend-${item.groupKey}`} className="w-64 shrink-0">
-                      <FileCard group={item} viewMode="grid" onSelect={setSelectedGroup} />
+                      <FileCard group={item} viewMode="grid" onSelect={onOpenFile} />
                     </div>
                   ))}
                 </div>
@@ -315,7 +326,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
                       key={item.groupKey}
                       group={item}
                       viewMode={viewMode}
-                      onSelect={setSelectedGroup}
+                      onSelect={onOpenFile}
                     />
                   ))}
                 </div>
@@ -346,12 +357,6 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
           </div>
         )}
       </main>
-
-      <FileModal
-        group={selectedGroup}
-        autoDeleteSeconds={config.auto_delete_seconds}
-        onClose={() => setSelectedGroup(null)}
-      />
     </div>
   );
 }

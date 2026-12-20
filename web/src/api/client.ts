@@ -25,6 +25,10 @@ export function fetchTrending(): Promise<FileItem[]> {
   return request<FileItem[]>('/api/trending');
 }
 
+export function fetchFileById(shortId: string): Promise<FileItem> {
+  return request<FileItem>(`/api/files/${shortId}`);
+}
+
 export function fetchStats(): Promise<StatsResponse> {
   return request<StatsResponse>('/api/stats');
 }
@@ -64,6 +68,7 @@ export function adminAddChannel(
     username?: string | null;
     invite_link?: string | null;
     role: 'index_source' | 'force_join' | 'both';
+    is_adult?: boolean;
   }
 ): Promise<ChannelItem> {
   return request('/api/admin/channels', {
@@ -108,6 +113,10 @@ export function adminCancelJob(
   });
 }
 
+export function adminGetSettings(adminKey: string): Promise<PublicConfig> {
+  return request('/api/admin/settings', { headers: adminHeaders(adminKey) });
+}
+
 export function adminUpdateSettings(
   adminKey: string,
   payload: {
@@ -117,6 +126,9 @@ export function adminUpdateSettings(
     welcome_message?: string;
     web_url?: string;
     request_group_url?: string;
+    premium_channel_enabled?: boolean;
+    premium_url?: string;
+    tmdb_api_key?: string;
   }
 ): Promise<PublicConfig> {
   return request('/api/admin/settings', {
@@ -142,7 +154,7 @@ export function adminListFiles(
 export function adminUpdateFile(
   adminKey: string,
   shortId: string,
-  payload: { hidden?: boolean; file_name?: string }
+  payload: { hidden?: boolean; file_name?: string; category?: string }
 ): Promise<FileItem> {
   return request(`/api/admin/files/${shortId}`, {
     method: 'PATCH',
@@ -156,6 +168,19 @@ export function adminDeleteFile(
   shortId: string
 ): Promise<{ deleted: boolean }> {
   return request(`/api/admin/files/${shortId}`, {
+    method: 'DELETE',
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminBulkDeleteFiles(
+  adminKey: string,
+  opts: { chatId?: number; confirm?: string }
+): Promise<{ deleted: number }> {
+  const qs = new URLSearchParams();
+  if (opts.chatId !== undefined) qs.set('chat_id', String(opts.chatId));
+  if (opts.confirm) qs.set('confirm', opts.confirm);
+  return request(`/api/admin/files?${qs.toString()}`, {
     method: 'DELETE',
     headers: adminHeaders(adminKey),
   });

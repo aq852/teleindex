@@ -13,7 +13,9 @@ from app.extractor import build_channel_link
 from app.models import BackfillIn, ChannelIn, FileUpdateIn, SettingsUpdateIn
 
 
-def _enrich_file(doc: dict[str, Any], bot_username: str) -> dict[str, Any]:
+def _enrich_file(
+    doc: dict[str, Any], bot_username: str, premium_channel_enabled: bool = False
+) -> dict[str, Any]:
     out = {k: v for k, v in doc.items() if k not in ("file_id", "file_unique_id")}
     bot_user = bot_username.lstrip("@")
     is_direct_link = doc.get("category") == "direct_link"
@@ -22,8 +24,12 @@ def _enrich_file(doc: dict[str, Any], bot_username: str) -> dict[str, Any]:
         if (bot_user and not is_direct_link)
         else ""
     )
-    out["channel_link"] = build_channel_link(
-        doc["chat_id"], doc["message_id"], doc.get("channel_username")
+    out["channel_link"] = (
+        ""
+        if premium_channel_enabled
+        else build_channel_link(
+            doc["chat_id"], doc["message_id"], doc.get("channel_username")
+        )
     )
     return out
 
@@ -76,12 +82,17 @@ def create_api_app(
             "welcome_message": gs.get("welcome_message", ""),
             "web_url": gs.get("web_url") or settings.WEB_URL,
             "request_group_url": gs.get("request_group_url") or "https://t.me/aksearch",
+            "premium_channel_enabled": bool(gs.get("premium_channel_enabled", False)),
+            "premium_url": gs.get("premium_url") or "",
+            "has_tmdb_key": bool((gs.get("tmdb_api_key") or settings.TMDB_API_KEY or "").strip()),
         }
 
     @app.get("/api/trending")
     async def get_trending(limit: int = Query(default=12, ge=1, le=30)) -> list[dict[str, Any]]:
+        gs = await db.get_global_settings()
+        prem = bool(gs.get("premium_channel_enabled", False))
         items = await db.get_trending_files(limit=limit)
-        return [_enrich_file(item, bot_username) for item in items]
+        return [_enrich_file(item, bot_username, prem) for item in items]
 
     @app.get("/api/files")
     async def list_files(
@@ -91,11 +102,13 @@ def create_api_app(
         category: str | None = Query(default=None),
         sort: str = Query(default="newest", pattern="^(newest|oldest|largest)$"),
     ) -> dict[str, Any]:
+        gs = await db.get_global_settings()
+        prem = bool(gs.get("premium_channel_enabled", False))
         items, total = await db.list_files(
             page=page, limit=limit, q=q, category=category, sort=sort
         )
         return {
-            "items": [_enrich_file(item, bot_username) for item in items],
+            "items": [_enrich_file(item, bot_username, prem) for item in items],
             "total": total,
             "page": page,
             "limit": limit,
@@ -106,7 +119,9 @@ def create_api_app(
         doc = await db.get_file(short_id, include_hidden=False)
         if not doc:
             raise HTTPException(status_code=404, detail="File not found")
-        return _enrich_file(doc, bot_username)
+        gs = await db.get_global_settings()
+        prem = bool(gs.get("premium_channel_enabled", False))
+        return _enrich_file(doc, bot_username, prem)
 
     @app.get("/api/stats")
     async def get_stats() -> dict[str, Any]:
@@ -149,9 +164,29 @@ def create_api_app(
         cancelled = await backfill_manager.cancel_job(job_id)
         return {"cancelled": cancelled}
 
+    @app.get("/api/admin/settings", dependencies=[Depends(require_admin)])
+    async def admin_get_settings() -> dict[str, Any]:
+        return await db.get_global_settings()
+
     @app.patch("/api/admin/settings", dependencies=[Depends(require_admin)])
     async def admin_update_settings(payload: SettingsUpdateIn) -> dict[str, Any]:
         return await db.update_global_settings(payload.model_dump())
+
+    @app.delete("/api/admin/files", dependencies=[Depends(require_admin)])
+    async def admin_bulk_delete_files(
+        chat_id: int | None = Query(default=None),
+        confirm: str | None = Query(default=None),
+    ) -> dict[str, int]:
+        if chat_id is not None:
+            deleted = await db.delete_files_by_channel(chat_id)
+            return {"deleted": deleted}
+        if confirm != "DELETE_ALL":
+            raise HTTPException(
+                status_code=400,
+                detail="Pass confirm=DELETE_ALL or chat_id to bulk delete files",
+            )
+        deleted = await db.delete_all_files()
+        return {"deleted": deleted}
 
     @app.get("/api/admin/files", dependencies=[Depends(require_admin)])
     async def admin_list_files(

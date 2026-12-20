@@ -1,30 +1,107 @@
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, Trash2 } from 'lucide-react';
-import { adminDeleteFile, adminListFiles, adminUpdateFile } from '../../api/client';
-import type { FileItem } from '../../types';
+import { Eye, EyeOff, ShieldAlert, Trash2 } from 'lucide-react';
+import {
+  adminBulkDeleteFiles,
+  adminDeleteFile,
+  adminListChannels,
+  adminListFiles,
+  adminUpdateFile,
+} from '../../api/client';
+import type { ChannelItem, FileItem } from '../../types';
 import { formatBytes } from '../../utils/format';
 
 export function FilesTab({ adminKey }: { adminKey: string }) {
   const [files, setFiles] = useState<FileItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
+  const [channels, setChannels] = useState<ChannelItem[]>([]);
+  const [selectedChannel, setSelectedChannel] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
 
   const load = () => {
-    adminListFiles(adminKey, { page: 1, limit: 50, q }).then((res) => setFiles(res.items));
+    adminListFiles(adminKey, { page, limit: 50, q }).then((res) => {
+      setFiles(res.items);
+      setTotal(res.total);
+    });
   };
+
+  useEffect(() => {
+    adminListChannels(adminKey).then(setChannels).catch(() => {});
+  }, [adminKey]);
 
   useEffect(() => {
     const t = setTimeout(load, 250);
     return () => clearTimeout(t);
-  }, [adminKey, q]);
+  }, [adminKey, q, page]);
+
+  const handleDeleteAll = async () => {
+    const first = window.confirm('Delete ALL indexed files from database? This cannot be undone!');
+    if (!first) return;
+    const typed = window.prompt('Type DELETE_ALL to confirm deleting every file:');
+    if (typed !== 'DELETE_ALL') return;
+    const res = await adminBulkDeleteFiles(adminKey, { confirm: 'DELETE_ALL' });
+    setStatusMsg(`Deleted ${res.deleted} files.`);
+    setPage(1);
+    load();
+  };
+
+  const handleDeleteChannel = async () => {
+    if (!selectedChannel) return;
+    const ok = window.confirm(`Delete all indexed files from channel ${selectedChannel}?`);
+    if (!ok) return;
+    const res = await adminBulkDeleteFiles(adminKey, { chatId: Number(selectedChannel) });
+    setStatusMsg(`Deleted ${res.deleted} files from channel ${selectedChannel}.`);
+    setPage(1);
+    load();
+  };
+
+  const totalPages = Math.max(1, Math.ceil(total / 50));
 
   return (
     <div className="space-y-4">
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Filter indexed files..."
-        className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <input
+          value={q}
+          onChange={(e) => {
+            setPage(1);
+            setQ(e.target.value);
+          }}
+          placeholder="Filter indexed files..."
+          className="w-full max-w-sm rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={selectedChannel}
+            onChange={(e) => setSelectedChannel(e.target.value)}
+            className="rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs outline-none"
+          >
+            <option value="">Select channel...</option>
+            {channels.map((ch) => (
+              <option key={ch.chat_id} value={ch.chat_id}>
+                {ch.title || ch.chat_id}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={handleDeleteChannel}
+            disabled={!selectedChannel}
+            className="rounded-xl border border-rose-500/40 px-3 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 disabled:opacity-40"
+          >
+            Delete Channel&apos;s Files
+          </button>
+          <button
+            onClick={handleDeleteAll}
+            className="rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-500"
+          >
+            Delete All Files
+          </button>
+        </div>
+      </div>
+
+      {statusMsg && <p className="text-xs text-emerald-400">{statusMsg}</p>}
+
       <div className="space-y-2">
         {files.map((f) => (
           <div
@@ -39,12 +116,30 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
                     Hidden
                   </span>
                 )}
+                {f.category === 'adult' && (
+                  <span className="ml-2 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] text-rose-400">
+                    18+
+                  </span>
+                )}
               </p>
               <p className="text-xs text-slate-400">
                 {formatBytes(f.file_size)} • {f.clicks} clicks • {f.short_id}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                onClick={() =>
+                  adminUpdateFile(adminKey, f.short_id, {
+                    category: f.category === 'adult' ? 'video' : 'adult',
+                  }).then(load)
+                }
+                title={f.category === 'adult' ? 'Remove 18+ tag' : 'Mark 18+'}
+                className={`rounded-lg p-2 hover:bg-slate-800 ${
+                  f.category === 'adult' ? 'text-rose-400' : 'text-slate-400 hover:text-rose-400'
+                }`}
+              >
+                <ShieldAlert className="h-4 w-4" />
+              </button>
               <button
                 onClick={() =>
                   adminUpdateFile(adminKey, f.short_id, { hidden: !f.hidden }).then(load)
@@ -65,6 +160,28 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
           </div>
         ))}
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <button
+            disabled={page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs disabled:opacity-40"
+          >
+            Previous
+          </button>
+          <span className="text-xs text-slate-400">
+            Page {page} of {totalPages} ({total} files)
+          </span>
+          <button
+            disabled={page >= totalPages}
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
+      )}
     </div>
   );
 }

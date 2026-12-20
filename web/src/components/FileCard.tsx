@@ -10,6 +10,7 @@ import {
   Send,
   Layers,
   Link2,
+  ShieldAlert,
   Star,
 } from 'lucide-react';
 import type { FileCategory } from '../types';
@@ -27,6 +28,7 @@ const CATEGORY_META: Record<
   image: { label: 'Image', color: 'bg-purple-500/15 text-purple-400 border-purple-500/30', Icon: ImageIcon },
   app: { label: 'App', color: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30', Icon: Package },
   direct_link: { label: 'Direct Link', color: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30', Icon: Link2 },
+  adult: { label: '18+', color: 'bg-rose-600/20 text-rose-400 border-rose-500/40', Icon: ShieldAlert },
   other: { label: 'File', color: 'bg-slate-500/15 text-slate-300 border-slate-500/30', Icon: FileIcon },
 };
 
