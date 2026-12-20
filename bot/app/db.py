@@ -476,6 +476,26 @@ class Database:
     async def count_bot_users(self) -> int:
         return await self.bot_users.count_documents({})
 
+    async def delete_bot_user(self, user_id: int) -> None:
+        await self.bot_users.delete_one({"user_id": user_id})
+
+    async def get_user_stats(self) -> dict[str, int]:
+        now = datetime.now(timezone.utc)
+        since_24h = now - timedelta(hours=24)
+        since_7d = now - timedelta(days=7)
+        total, new_24h, active_24h, active_7d = await asyncio.gather(
+            self.bot_users.count_documents({}),
+            self.bot_users.count_documents({"joined_at": {"$gte": since_24h}}),
+            self.bot_users.count_documents({"last_seen": {"$gte": since_24h}}),
+            self.bot_users.count_documents({"last_seen": {"$gte": since_7d}}),
+        )
+        return {
+            "total": int(total),
+            "new_24h": int(new_24h),
+            "active_24h": int(active_24h),
+            "active_7d": int(active_7d),
+        }
+
     async def count_pending_deletes(self) -> int:
         return await self.pending_deletes.count_documents({})
 

@@ -215,6 +215,55 @@ async def handle_file_delivery(
         await db.add_pending_delete(user_id, sent.id, delete_at)
 
 
+async def run_broadcast(
+    client: Any,
+    db: Database,
+    text: str | None = None,
+    from_chat_id: int | None = None,
+    message_id: int | None = None,
+    state: dict[str, Any] | None = None,
+) -> dict[str, int]:
+    """Broadcast a text message or copied post to all bot users, cleaning up blocked users."""
+    user_ids = await db.list_bot_user_ids()
+    stats = {"total": len(user_ids), "sent": 0, "failed": 0, "removed": 0}
+    if state is not None:
+        state.update(stats)
+
+    for uid in user_ids:
+        for attempt in range(2):
+            try:
+                if from_chat_id is not None and message_id is not None:
+                    await client.copy_message(
+                        chat_id=uid, from_chat_id=from_chat_id, message_id=message_id
+                    )
+                elif text:
+                    await client.send_message(uid, text)
+                stats["sent"] += 1
+                break
+            except Exception as exc:
+                err_up = str(exc).upper()
+                wait_val = getattr(exc, "value", None)
+                if attempt == 0 and ("FLOOD_WAIT" in err_up or isinstance(wait_val, (int, float))):
+                    await asyncio.sleep(min(float(wait_val or 5), 30.0) + 0.5)
+                    continue
+                if any(
+                    code in err_up
+                    for code in ("USER_IS_BLOCKED", "INPUT_USER_DEACTIVATED", "PEER_ID_INVALID")
+                ):
+                    await db.delete_bot_user(uid)
+                    stats["removed"] += 1
+                else:
+                    stats["failed"] += 1
+                break
+        if state is not None:
+            state["sent"] = stats["sent"]
+            state["failed"] = stats["failed"]
+            state["removed"] = stats["removed"]
+        await asyncio.sleep(0.05)
+
+    return stats
+
+
 async def _shorten_url(api_url: str, api_key: str, target_url: str) -> str | None:
     """Shorten a URL using standard ?api=KEY&url=TARGET link shortener APIs."""
     base = api_url.strip()
@@ -868,6 +917,53 @@ def register_handlers(
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
         await handle_request_group_message(db, settings, message)
+
+    @app.on_message(filters.command("stats") & filters.private)
+    async def on_stats_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        u_stats = await db.get_user_stats()
+        f_stats = await db.get_stats()
+        prem_count = len(await db.list_premium_users())
+        await message.reply_text(
+            "📊 **Bot & Portal Stats**\n\n"
+            f"👥 **Total Bot Users:** `{u_stats['total']}`\n"
+            f"🆕 **New Today (24h):** `{u_stats['new_24h']}`\n"
+            f"🟢 **Active Today (24h):** `{u_stats['active_24h']}`\n"
+            f"📅 **Active (7 days):** `{u_stats['active_7d']}`\n"
+            f"👑 **Premium VIPs:** `{prem_count}`\n"
+            f"📁 **Indexed Files:** `{f_stats['total_files']}`"
+        )
+
+    @app.on_message(filters.command("broadcast") & filters.private)
+    async def on_broadcast_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        reply = getattr(message, "reply_to_message", None)
+        parts = (message.text or "").split(maxsplit=1)
+        text = parts[1].strip() if len(parts) == 2 else ""
+        if not reply and not text:
+            await message.reply_text(
+                "Usage: Reply to any message/photo/video with `/broadcast` OR send `/broadcast <your message>`."
+            )
+            return
+        status_msg = await message.reply_text("📢 Starting broadcast...")
+        res = await run_broadcast(
+            client,
+            db,
+            text=None if reply else text,
+            from_chat_id=reply.chat.id if reply else None,
+            message_id=reply.id if reply else None,
+        )
+        await status_msg.edit_text(
+            "✅ **Broadcast Complete**\n\n"
+            f"👥 Total: `{res['total']}`\n"
+            f"📨 Sent: `{res['sent']}`\n"
+            f"🚫 Blocked/Removed: `{res['removed']}`\n"
+            f"⚠️ Failed: `{res['failed']}`"
+        )
 
     @app.on_message(filters.command("digest") & filters.private)
     async def on_digest_cmd(client: Any, message: Any) -> None:

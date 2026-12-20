@@ -111,3 +111,7 @@ class PremiumUserIn(BaseModel):
     user_id: int
     days: int = Field(ge=1, le=3650)
     note: str = Field(default="", max_length=120)
+
+
+class BroadcastIn(BaseModel):
+    message: str = Field(..., min_length=1, max_length=4000)

@@ -492,3 +492,30 @@ async def test_dead_file_autohide_and_season_pagination_and_shortener(monkeypatc
     )
     assert len(tg_batch.copied) == 15
     assert "season_more_" in tg_batch.sent_messages[-1][2].inline_keyboard[0][0].callback_data
+
+
+@pytest.mark.asyncio
+async def test_user_stats_and_broadcast_cleanup():
+    from app.bot_handlers import run_broadcast
+
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_broadcast_test"])
+    await db.ensure_indexes()
+
+    await db.upsert_bot_user(101, "Alice", "alice")
+    await db.upsert_bot_user(102, "Bob", "bob")
+    stats = await db.get_user_stats()
+    assert stats["total"] == 2
+    assert stats["new_24h"] == 2
+    assert stats["active_24h"] == 2
+
+    class BroadcastFakeClient(FakeClient):
+        async def send_message(self, chat_id, text, **kwargs):
+            if chat_id == 102:
+                raise RuntimeError("403 USER_IS_BLOCKED")
+            return await super().send_message(chat_id, text, **kwargs)
+
+    tg = BroadcastFakeClient()
+    res = await run_broadcast(tg, db, text="Hello everyone!")
+    assert res == {"total": 2, "sent": 1, "failed": 0, "removed": 1}
+    assert await db.count_bot_users() == 1

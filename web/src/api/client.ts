@@ -305,6 +305,12 @@ export function adminGetOverview(adminKey: string): Promise<{
   total_files: number;
   total_size: number;
   bot_users: number;
+  user_stats?: {
+    total: number;
+    new_24h: number;
+    active_24h: number;
+    active_7d: number;
+  };
   premium_users: number;
   pending_deletes: number;
   bot_username: string;
@@ -317,4 +323,25 @@ export function adminGetOverview(adminKey: string): Promise<{
   }>;
 }> {
   return request('/api/admin/overview', { headers: adminHeaders(adminKey) });
+}
+
+export function adminStartBroadcast(
+  adminKey: string,
+  message: string
+): Promise<{ started: boolean }> {
+  return request('/api/admin/broadcast', {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+    body: JSON.stringify({ message }),
+  });
+}
+
+export function adminGetBroadcastStatus(adminKey: string): Promise<{
+  running: boolean;
+  total: number;
+  sent: number;
+  failed: number;
+  removed: number;
+}> {
+  return request('/api/admin/broadcast/status', { headers: adminHeaders(adminKey) });
 }

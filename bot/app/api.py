@@ -10,12 +10,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.bot_handlers import run_broadcast
 from app.config import Settings
 from app.db import Database
 from app.digest import send_daily_digest
 from app.extractor import build_channel_link
 from app.models import (
     BackfillIn,
+    BroadcastIn,
     ChannelIn,
     ChannelUpdateIn,
     FileUpdateIn,
@@ -483,15 +485,50 @@ def create_api_app(
     @app.get("/api/admin/overview", dependencies=[Depends(require_admin)])
     async def admin_get_overview() -> dict[str, Any]:
         stats = await db.get_stats()
+        user_stats = await db.get_user_stats()
         return {
             "total_files": stats["total_files"],
             "total_size": stats["total_size"],
-            "bot_users": await db.count_bot_users(),
+            "bot_users": user_stats["total"],
+            "user_stats": user_stats,
             "premium_users": len(await db.list_premium_users()),
             "pending_deletes": await db.count_pending_deletes(),
             "bot_username": bot_username,
             "databases": await db.get_db_storage_stats(),
         }
+
+    broadcast_state: dict[str, Any] = {
+        "running": False,
+        "total": 0,
+        "sent": 0,
+        "failed": 0,
+        "removed": 0,
+    }
+
+    @app.get("/api/admin/broadcast/status", dependencies=[Depends(require_admin)])
+    async def admin_broadcast_status() -> dict[str, Any]:
+        return dict(broadcast_state)
+
+    @app.post("/api/admin/broadcast", dependencies=[Depends(require_admin)])
+    async def admin_start_broadcast(payload: BroadcastIn) -> dict[str, Any]:
+        if tg_client is None:
+            raise HTTPException(status_code=503, detail="Bot client unavailable")
+        if broadcast_state["running"]:
+            raise HTTPException(status_code=409, detail="Broadcast already running")
+
+        async def _run() -> None:
+            broadcast_state.update(
+                {"running": True, "total": 0, "sent": 0, "failed": 0, "removed": 0}
+            )
+            try:
+                await run_broadcast(
+                    tg_client, db, text=payload.message, state=broadcast_state
+                )
+            finally:
+                broadcast_state["running"] = False
+
+        asyncio.create_task(_run())
+        return {"started": True}
 
     @app.delete("/api/admin/files", dependencies=[Depends(require_admin)])
     async def admin_bulk_delete_files(
