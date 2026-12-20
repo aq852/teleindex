@@ -229,10 +229,15 @@ async def handle_request_group_message(
     if not kb:
         return False
 
-    await message.reply_text(
+    sent = await message.reply_text(
         f"Already available for **{text}**:",
         reply_markup=InlineKeyboardMarkup(kb),
     )
+    auto_del = int(gs.get("auto_delete_seconds", 300))
+    chat_id = getattr(getattr(message, "chat", None), "id", None)
+    if auto_del > 0 and sent is not None and chat_id:
+        delete_at = datetime.now(timezone.utc) + timedelta(seconds=auto_del)
+        await db.add_pending_delete(chat_id, sent.id, delete_at)
     return True
 
 

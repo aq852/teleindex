@@ -231,17 +231,20 @@ async def test_request_group_auto_reply():
         def __init__(self, text, username):
             self.text = text
             self.from_user = SimpleNamespace(is_bot=False)
-            self.chat = SimpleNamespace(username=username)
+            self.chat = SimpleNamespace(id=-100987, username=username)
         async def reply_text(self, msg, reply_markup=None):
             replies.append((msg, reply_markup))
+            return SimpleNamespace(id=5555)
 
     settings = Settings()
     # Wrong group -> ignored
     assert await handle_request_group_message(db, settings, FakeGroupMsg("Mutiny", "othergroup")) is False
-    # Matching group & matching file -> replies with web link
+    # Matching group & matching file -> replies with web link and schedules auto-delete
     assert await handle_request_group_message(db, settings, FakeGroupMsg("Mutiny", "aksearch")) is True
     assert len(replies) == 1
     assert replies[0][1].inline_keyboard[0][0].url == f"https://site.example/file/{sid}"
+    due = await db.pop_due_deletes(datetime.now(timezone.utc) + timedelta(minutes=10))
+    assert any(d["chat_id"] == -100987 and d["message_id"] == 5555 for d in due)
 
 
 @pytest.mark.asyncio
