@@ -25,7 +25,7 @@ const QUALITY_RE = /\b(2160p|4k|1080p|720p|480p|360p)\b/i;
 const SEASON_EP_RE = /\b(S\d{1,2})\s*E\d{1,3}\b/i;
 const PART_RE = /\b(part\s*\d+|cd\s*\d+|disc\s*\d+)\b/i;
 const PROMO_PREFIX_RE =
-  /^(?:@[A-Za-z0-9_]+(?:\s+[A-Za-z0-9_]+){0,3}\s*[-_|:•]*\s*|(?:www\.)?[A-Za-z0-9.-]+\.[a-z]{2,5}\s*[-_|:•]+\s*)/i;
+  /^(?:@[A-Za-z0-9_]+(?:\s+[A-Za-z0-9_]+){0,3}\s*[-_|:•]*\s*|(?:https?:\/\/\S+|www\.[A-Za-z0-9.-]+\.[a-z]{2,5})\s*[-_|:•]*\s*)/i;
 const BRACKET_PROMO_RE =
   /(?:\[[^\]]*(?:@|t\.me|http|join|team|hub|world|club|movies?)[^\]]*\]|\([^)]*(?:@|t\.me|http|join)[^)]*\)|【[^】]*】)/gi;
 const MENTION_RE = /@[A-Za-z0-9_]{2,}/g;

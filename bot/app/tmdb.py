@@ -13,7 +13,7 @@ _CUT_RE = re.compile(
     re.I,
 )
 _PROMO_PREFIX_RE = re.compile(
-    r"^(?:@[A-Za-z0-9_]+(?:\s+[A-Za-z0-9_]+){0,3}\s*[-_|:•]*\s*|(?:www\.)?[A-Za-z0-9.-]+\.[a-z]{2,5}\s*[-_|:•]+\s*)",
+    r"^(?:@[A-Za-z0-9_]+(?:\s+[A-Za-z0-9_]+){0,3}\s*[-_|:•]*\s*|(?:https?://\S+|www\.[A-Za-z0-9.-]+\.[a-z]{2,5})\s*[-_|:•]*\s*)",
     re.I,
 )
 _BRACKET_PROMO_RE = re.compile(
