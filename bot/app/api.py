@@ -5,7 +5,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -136,6 +136,8 @@ def create_api_app(
             "has_tmdb_key": bool((gs.get("tmdb_api_key") or settings.TMDB_API_KEY or "").strip()),
             "clean_words": gs.get("clean_words") or "",
             "hidden_categories": gs.get("hidden_categories") or [],
+            "max_direct_mb": settings.MAX_DIRECT_MB,
+            "max_stream_mb": settings.MAX_STREAM_MB,
         }
 
     @app.get("/api/premium-status")
@@ -246,12 +248,12 @@ def create_api_app(
         doc = await db.get_file(short_id, include_hidden=False)
         if not doc or not doc.get("file_id"):
             raise HTTPException(status_code=404, detail="File not found")
-        max_bytes = 50 * 1024 * 1024
+        max_bytes = settings.MAX_DIRECT_MB * 1024 * 1024
         size = int(doc.get("file_size") or 0)
         if size <= 0 or size > max_bytes:
             raise HTTPException(
                 status_code=413,
-                detail="Direct browser download is only available for files up to 50 MB",
+                detail=f"Direct browser download is only available for files up to {settings.MAX_DIRECT_MB} MB",
             )
         await db.increment_clicks(short_id)
         safe_name = (doc.get("file_name") or "file").replace('"', "_")
@@ -277,6 +279,78 @@ def create_api_app(
             tg_client.stream_media(thumb_id),
             media_type="image/jpeg",
             headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    @app.get("/api/stream/{short_id}")
+    async def stream_file(short_id: str, request: Request) -> StreamingResponse:
+        if tg_client is None:
+            raise HTTPException(status_code=503, detail="Bot client unavailable")
+        doc = await db.get_file(short_id, include_hidden=False)
+        if not doc or not doc.get("file_id"):
+            raise HTTPException(status_code=404, detail="File not found")
+        max_bytes = settings.MAX_STREAM_MB * 1024 * 1024
+        size = int(doc.get("file_size") or 0)
+        if size <= 0 or size > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"In-browser streaming is only available for files up to {settings.MAX_STREAM_MB} MB",
+            )
+
+        range_header = request.headers.get("range")
+        start = 0
+        end = size - 1
+        status_code = 200
+        if range_header and range_header.startswith("bytes="):
+            spec = range_header[6:].split(",", 1)[0].strip()
+            parts = spec.split("-", 1)
+            try:
+                if parts[0]:
+                    start = int(parts[0])
+                    end = int(parts[1]) if len(parts) > 1 and parts[1] else size - 1
+                elif len(parts) > 1 and parts[1]:
+                    suffix = int(parts[1])
+                    start = max(0, size - suffix)
+                    end = size - 1
+            except ValueError:
+                raise HTTPException(status_code=416, detail="Invalid Range header")
+            if start < 0 or start >= size or end < start:
+                raise HTTPException(status_code=416, detail="Range Not Satisfiable")
+            end = min(end, size - 1)
+            status_code = 206
+
+        length = end - start + 1
+        chunk_bytes = 1024 * 1024
+        start_chunk = start // chunk_bytes
+        skip_first = start % chunk_bytes
+
+        async def _byte_range_gen():
+            remaining = length
+            first = True
+            stream_kwargs = {"offset": start_chunk} if start_chunk > 0 else {}
+            async for chunk in tg_client.stream_media(doc["file_id"], **stream_kwargs):
+                data = chunk[skip_first:] if first else chunk
+                first = False
+                if not data:
+                    continue
+                if len(data) > remaining:
+                    yield data[:remaining]
+                    break
+                yield data
+                remaining -= len(data)
+                if remaining <= 0:
+                    break
+
+        headers = {
+            "Accept-Ranges": "bytes",
+            "Content-Length": str(length),
+        }
+        if status_code == 206:
+            headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+        return StreamingResponse(
+            _byte_range_gen(),
+            status_code=status_code,
+            media_type=doc.get("mime_type") or "video/mp4",
+            headers=headers,
         )
 
     @app.get("/api/stats")

@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     SESSION_NAME: str = "teleindex_bot"
     TMDB_API_KEY: str = ""
     WEB_URL: str = ""
+    MAX_DIRECT_MB: int = 50
+    MAX_STREAM_MB: int = 20
 
     @property
     def admin_id_set(self) -> set[int]:

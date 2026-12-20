@@ -9,6 +9,7 @@ import {
   Film,
   HardDrive,
   Link2,
+  Play,
   Send,
   Share2,
   Star,
@@ -18,6 +19,7 @@ import {
   fetchFiles,
   fetchPublicConfig,
   getDirectDownloadUrl,
+  getStreamUrl,
   resolveMediaUrl,
 } from '../api/client';
 import { FileCard } from '../components/FileCard';
@@ -53,6 +55,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
   const [adultBlurred, setAdultBlurred] = useState<boolean>(
     () => localStorage.getItem('teleindex_safe_blur') !== '0'
   );
+  const [previewShortId, setPreviewShortId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchPublicConfig().then(setConfig).catch(() => {});
@@ -78,7 +81,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
         try {
           const res = await fetchFiles({
             page: 1,
-            limit: 40,
+            limit: 100,
             q: parsed.cleanTitle,
             category: item.category,
             userId: vipUserId,
@@ -294,6 +297,8 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                 <img
                   src={group.posterUrl}
                   alt={group.cleanTitle}
+                  loading="lazy"
+                  decoding="async"
                   className={`h-full w-full object-cover transition duration-300 ${
                     group.category === 'adult' && adultBlurred ? 'scale-110 blur-md' : ''
                   }`}
@@ -476,9 +481,25 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      {(v.category === 'video' || v.category === 'adult') &&
+                        v.file_size > 0 &&
+                        v.file_size <= (config.max_stream_mb ?? 20) * 1024 * 1024 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewShortId((cur) =>
+                                cur === v.short_id ? null : v.short_id
+                              )
+                            }
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-400 transition hover:bg-sky-500/25"
+                          >
+                            <Play className="h-3.5 w-3.5" />
+                            {previewShortId === v.short_id ? 'Hide Player' : 'Watch / Preview'}
+                          </button>
+                        )}
                       {v.category !== 'direct_link' &&
                         v.file_size > 0 &&
-                        v.file_size <= 50 * 1024 * 1024 && (
+                        v.file_size <= (config.max_direct_mb ?? 50) * 1024 * 1024 && (
                           <a
                             href={getDirectDownloadUrl(v.short_id)}
                             className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/25"
@@ -501,6 +522,19 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                       {renderChannelButton(v)}
                     </div>
                   </div>
+
+                  {previewShortId === v.short_id && (
+                    <div className="overflow-hidden rounded-xl border border-zinc-800 bg-black">
+                      <video
+                        src={getStreamUrl(v.short_id)}
+                        controls
+                        autoPlay
+                        playsInline
+                        preload="metadata"
+                        className="max-h-96 w-full"
+                      />
+                    </div>
+                  )}
 
                   {v.direct_links && v.direct_links.length > 0 && (
                     <div className="grid grid-cols-1 gap-2 border-t border-slate-200 pt-3 dark:border-zinc-800 sm:grid-cols-2">

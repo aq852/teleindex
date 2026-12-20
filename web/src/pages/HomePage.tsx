@@ -455,6 +455,8 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                         <img
                           src={item.posterUrl}
                           alt={item.cleanTitle}
+                          loading="lazy"
+                          decoding="async"
                           className="h-10 w-7 shrink-0 rounded object-cover"
                         />
                       ) : (
@@ -640,6 +642,8 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                         <img
                           src={item.posterUrl}
                           alt={item.cleanTitle}
+                          loading="lazy"
+                          decoding="async"
                           className="h-14 w-10 shrink-0 rounded-lg object-cover"
                         />
                       ) : (

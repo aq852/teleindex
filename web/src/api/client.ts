@@ -195,6 +195,10 @@ export function getDirectDownloadUrl(shortId: string): string {
   return `${API_BASE}/api/download/${shortId}`;
 }
 
+export function getStreamUrl(shortId: string): string {
+  return `${API_BASE}/api/stream/${shortId}`;
+}
+
 export function resolveMediaUrl(url?: string | null): string | null {
   if (!url) return null;
   if (url.startsWith('/')) return `${API_BASE}${url}`;

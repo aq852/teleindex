@@ -64,6 +64,8 @@ export interface PublicConfig {
   digest_enabled?: boolean;
   clean_words?: string;
   hidden_categories?: string[];
+  max_direct_mb?: number;
+  max_stream_mb?: number;
 }
 
 export interface StatsResponse {

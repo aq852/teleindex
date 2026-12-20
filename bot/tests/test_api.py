@@ -554,3 +554,64 @@ async def test_daily_digest_endpoint():
         assert len(tg.sent) == 1
         assert tg.sent[0][0] == -100999
         assert "Fresh Movie 2026" in tg.sent[0][1]
+
+
+@pytest.mark.asyncio
+async def test_stream_range_and_size_limit():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_stream_test"])
+    await db.ensure_indexes()
+
+    class FakeStreamTg:
+        async def stream_media(self, file_id: str, offset: int = 0):
+            yield b"0123456789"
+
+    sid_ok, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 1,
+            "file_id": "v_small",
+            "file_unique_id": "uv_small",
+            "file_name": "Clip.mp4",
+            "file_size": 10,
+            "mime_type": "video/mp4",
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    sid_big, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 2,
+            "file_id": "v_big",
+            "file_unique_id": "uv_big",
+            "file_name": "Movie.mp4",
+            "file_size": 25 * 1024 * 1024,
+            "mime_type": "video/mp4",
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    api = create_api_app(
+        db=db,
+        settings=Settings(ADMIN_API_KEY="k", MAX_STREAM_MB=20, MAX_DIRECT_MB=50),
+        backfill_manager=None,
+        tg_client=FakeStreamTg(),
+    )
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        cfg = (await ac.get("/api/public-config")).json()
+        assert cfg["max_stream_mb"] == 20
+        assert cfg["max_direct_mb"] == 50
+
+        full = await ac.get(f"/api/stream/{sid_ok}")
+        assert full.status_code == 200
+        assert full.content == b"0123456789"
+
+        partial = await ac.get(f"/api/stream/{sid_ok}", headers={"Range": "bytes=2-5"})
+        assert partial.status_code == 206
+        assert partial.content == b"2345"
+        assert partial.headers["content-range"] == "bytes 2-5/10"
+
+        too_big = await ac.get(f"/api/stream/{sid_big}")
+        assert too_big.status_code == 413
