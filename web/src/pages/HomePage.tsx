@@ -23,6 +23,7 @@ const CATEGORIES = [
   { id: 'archive', label: 'Archive' },
   { id: 'audio', label: 'Audio' },
   { id: 'app', label: 'App' },
+  { id: 'direct_link', label: 'Direct Links' },
   { id: 'other', label: 'Other' },
 ];
 

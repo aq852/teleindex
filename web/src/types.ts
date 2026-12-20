@@ -5,7 +5,16 @@ export type FileCategory =
   | 'audio'
   | 'image'
   | 'app'
+  | 'direct_link'
   | 'other';
+
+export interface DirectLinkItem {
+  label: string;
+  host: string;
+  url: string;
+  size?: string | null;
+  quality?: string | null;
+}
 
 export interface FileItem {
   short_id: string;
@@ -18,6 +27,9 @@ export interface FileItem {
   mime_type?: string | null;
   category: FileCategory;
   caption?: string | null;
+  direct_links?: DirectLinkItem[];
+  quality?: string | null;
+  audio_tags?: string[];
   message_date: string;
   indexed_at: string;
   hidden: boolean;

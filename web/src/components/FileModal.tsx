@@ -1,4 +1,4 @@
-import { Clock, ExternalLink, HardDrive, Send, X } from 'lucide-react';
+import { Clock, ExternalLink, HardDrive, Link2, Send, X } from 'lucide-react';
 import { formatBytes } from '../utils/format';
 import { parseFileTitle, type GroupedFileItem } from '../utils/titleGroup';
 
@@ -72,6 +72,38 @@ export function FileModal({ group, autoDeleteSeconds, onClose }: FileModalProps)
                 <span>{new Date(primary.message_date).toLocaleString()}</span>
               </div>
             </div>
+
+            {primary.direct_links && primary.direct_links.length > 0 && (
+              <div className="mt-4 space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Direct Download Links
+                </p>
+                <div className="grid grid-cols-1 gap-2 max-h-40 overflow-y-auto">
+                  {primary.direct_links.map((dl, idx) => (
+                    <a
+                      key={`${dl.url}-${idx}`}
+                      href={dl.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-300 transition hover:bg-cyan-500/20"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Link2 className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{dl.label}</span>
+                        {dl.quality && (
+                          <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px]">
+                            {dl.quality}
+                          </span>
+                        )}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-cyan-200/80">
+                        {dl.size || dl.host}
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
               {autoDeleteLabel}. Force-join channel membership may be required by the bot.

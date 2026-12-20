@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Send,
   Layers,
+  Link2,
 } from 'lucide-react';
 import type { FileCategory } from '../types';
 import { formatBytes, formatRelativeDate } from '../utils/format';
@@ -24,6 +25,7 @@ const CATEGORY_META: Record<
   audio: { label: 'Audio', color: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30', Icon: Music },
   image: { label: 'Image', color: 'bg-purple-500/15 text-purple-400 border-purple-500/30', Icon: ImageIcon },
   app: { label: 'App', color: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30', Icon: Package },
+  direct_link: { label: 'Direct Link', color: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30', Icon: Link2 },
   other: { label: 'File', color: 'bg-slate-500/15 text-slate-300 border-slate-500/30', Icon: FileIcon },
 };
 
