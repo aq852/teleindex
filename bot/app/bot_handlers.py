@@ -344,6 +344,48 @@ async def send_bot_search_results(
         await db.add_pending_delete(chat_id, sent.id, delete_at)
 
 
+async def send_welcome_with_fsub(
+    client: Any, db: Database, settings: Settings, user_id: int, reply_target: int
+) -> None:
+    """Enforce Force Join on /start, then show welcome message with portal & request buttons."""
+    missing = await check_force_join(client, db, user_id)
+    if missing:
+        buttons = []
+        for ch in missing:
+            url = _channel_join_url(ch)
+            label = ch.get("title") or ch.get("username") or "Join Channel"
+            if url:
+                buttons.append([InlineKeyboardButton(f"Join {label}", url=url)])
+        buttons.append(
+            [InlineKeyboardButton("Verify & Continue", callback_data="verify_start")]
+        )
+        await client.send_message(
+            reply_target,
+            "Please join the required channel(s) below first to use the bot, then tap **Verify & Continue**.",
+            reply_markup=InlineKeyboardMarkup(buttons),
+        )
+        return
+
+    gs = await db.get_global_settings()
+    site_title = gs.get("site_title", "TeleIndex")
+    raw_welcome = gs.get("welcome_message") or f"🎬 **Welcome to {site_title}!**"
+    welcome_text = raw_welcome.replace("{site_title}", site_title)
+
+    kb = []
+    web_url = (gs.get("web_url") or settings.WEB_URL or "").strip()
+    req_url = (gs.get("request_group_url") or "https://t.me/aksearch").strip()
+    if web_url:
+        kb.append([InlineKeyboardButton("🌐 Browse Web Portal", url=web_url)])
+    if req_url:
+        kb.append([InlineKeyboardButton("📩 Request Movie / File", url=req_url)])
+
+    await client.send_message(
+        reply_target,
+        welcome_text,
+        reply_markup=InlineKeyboardMarkup(kb) if kb else None,
+    )
+
+
 def register_handlers(
     app: Any, db: Database, settings: Settings, backfill_manager: Any
 ) -> None:
@@ -389,25 +431,8 @@ def register_handlers(
             )
             return
 
-        gs = await db.get_global_settings()
-        site_title = gs.get("site_title", "TeleIndex")
-        raw_welcome = gs.get("welcome_message") or (
-            f"Welcome to **{site_title}**!\n\n"
-            "Browse and search all indexed files on our web portal, or type `/search <name>` right here."
-        )
-        welcome_text = raw_welcome.replace("{site_title}", site_title)
-
-        kb = []
-        web_url = (gs.get("web_url") or settings.WEB_URL or "").strip()
-        req_url = (gs.get("request_group_url") or "https://t.me/aksearch").strip()
-        if web_url:
-            kb.append([InlineKeyboardButton("Open Web Portal", url=web_url)])
-        if req_url:
-            kb.append([InlineKeyboardButton("Request Movie / File", url=req_url)])
-
-        await message.reply_text(
-            welcome_text,
-            reply_markup=InlineKeyboardMarkup(kb) if kb else None,
+        await send_welcome_with_fsub(
+            client, db, settings, message.from_user.id, message.chat.id
         )
 
     @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
@@ -468,6 +493,17 @@ def register_handlers(
     @app.on_callback_query(filters.regex(r"^noop$"))
     async def on_noop(client: Any, callback_query: Any) -> None:
         await callback_query.answer()
+
+    @app.on_callback_query(filters.regex(r"^verify_start$"))
+    async def on_verify_start(client: Any, callback_query: Any) -> None:
+        await callback_query.answer()
+        await send_welcome_with_fsub(
+            client,
+            db,
+            settings,
+            callback_query.from_user.id,
+            callback_query.message.chat.id,
+        )
 
     @app.on_callback_query(filters.regex(r"^(?:verify|get)_(.+)$"))
     async def on_verify(client: Any, callback_query: Any) -> None:

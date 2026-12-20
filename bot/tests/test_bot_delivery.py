@@ -328,3 +328,34 @@ async def test_rate_limit_waiting_system():
     await handle_file_delivery(tg, db, user_id=7777, reply_target=7777, short_id=sid)
     assert len(tg.copied) == 1
     assert "wait" in tg.sent_messages[-1][1].lower()
+
+
+@pytest.mark.asyncio
+async def test_start_enforces_fsub_and_shows_portal_and_request_buttons():
+    from app.bot_handlers import send_welcome_with_fsub
+    from app.config import Settings
+
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_start_fsub"])
+    await db.ensure_indexes()
+    await db.upsert_channel(
+        {
+            "chat_id": -100555,
+            "title": "AkMovieVerse",
+            "username": "AkMovieVerse",
+            "role": "force_join",
+        }
+    )
+
+    # Unjoined -> Force Join prompt on /start
+    tg_unjoined = FakeClient(fail_chats={-100555})
+    await send_welcome_with_fsub(tg_unjoined, db, Settings(), user_id=42, reply_target=42)
+    assert "join" in tg_unjoined.sent_messages[0][1].lower()
+    assert tg_unjoined.sent_messages[0][2].inline_keyboard[-1][0].callback_data == "verify_start"
+
+    # Joined -> Welcome message with Web Portal button above Request button
+    tg_ok = FakeClient(member_status_by_chat={-100555: "member"})
+    await send_welcome_with_fsub(tg_ok, db, Settings(), user_id=42, reply_target=42)
+    kb = tg_ok.sent_messages[0][2].inline_keyboard
+    assert "portal" in kb[0][0].text.lower()
+    assert "request" in kb[1][0].text.lower()

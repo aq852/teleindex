@@ -9,6 +9,16 @@ from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 
+_DEFAULT_WELCOME = (
+    "🎬 **Welcome to {site_title}!**\n\n"
+    "✨ **What you can do here:**\n"
+    "• 🔍 Just type any movie, series, or file name to search instantly\n"
+    "• 🌐 Browse posters, ratings & all qualities on our Web Portal\n"
+    "• ⚡ Fast delivery straight to your DM\n\n"
+    "👇 **Tap below to explore or send a name to search!**"
+)
+
+
 class Database:
     """Async MongoDB repository for TeleIndex."""
 
@@ -498,12 +508,8 @@ class Database:
                     "rate_limit_seconds": 10,
                     "site_title": "TeleIndex",
                     "site_subtitle": "Fast, searchable Telegram file archive",
-                    "welcome_message": (
-                        "Welcome to **{site_title}**!\n\n"
-                        "Browse and search all indexed files on our web portal, "
-                        "or type `/search <movie or file name>` right here."
-                    ),
-                    "web_url": "",
+                    "welcome_message": _DEFAULT_WELCOME,
+                    "web_url": "https://akmovieverse-teleindex.cloud.mistral.run",
                     "request_group_url": "https://t.me/aksearch",
                     "premium_channel_enabled": False,
                     "premium_url": "",
@@ -516,11 +522,10 @@ class Database:
             return_document=ReturnDocument.AFTER,
         )
         doc.pop("_id", None)
-        doc.setdefault(
-            "welcome_message",
-            "Welcome to **{site_title}**!\n\nBrowse and search all indexed files on our web portal, or type `/search <movie or file name>` right here.",
-        )
-        doc.setdefault("web_url", "")
+        if not doc.get("welcome_message") or "<movie or file name>" in doc.get("welcome_message", ""):
+            doc["welcome_message"] = _DEFAULT_WELCOME
+        if not doc.get("web_url"):
+            doc["web_url"] = "https://akmovieverse-teleindex.cloud.mistral.run"
         doc.setdefault("request_group_url", "https://t.me/aksearch")
         doc.setdefault("premium_auto_delete_seconds", 3600)
         doc.setdefault("rate_limit_seconds", 10)
