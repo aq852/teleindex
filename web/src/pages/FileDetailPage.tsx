@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
   Clock,
   Crown,
   ExternalLink,
+  Film,
   HardDrive,
   Link2,
   Send,
@@ -40,12 +41,15 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(() => isWatchlisted(shortId));
   const [suggestions, setSuggestions] = useState<GroupedFileItem[]>([]);
+  const [qualityTab, setQualityTab] = useState<string>('all');
 
   useEffect(() => {
     fetchPublicConfig().then(setConfig).catch(() => {});
   }, []);
 
   useEffect(() => {
+    setQualityTab('all');
+    setSaved(isWatchlisted(shortId));
     if (initialGroup && initialGroup.variants.some((v) => v.short_id === shortId)) {
       setGroup(initialGroup);
       setLoading(false);
@@ -58,7 +62,6 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
       .then(async (item: FileItem) => {
         if (!active) return;
         const parsed = parseFileTitle(item.file_name, item.caption);
-        // Fetch sibling qualities/versions with the same clean title
         try {
           const res = await fetchFiles({
             page: 1,
@@ -76,7 +79,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
             return;
           }
         } catch {
-          // fallback to single item group
+          // fallback to single item
         }
         if (active) {
           setGroup({
@@ -117,6 +120,15 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
       .catch(() => {});
   }, [shortId, group?.groupKey, vipUserId]);
 
+  const filteredVariants = useMemo(() => {
+    if (!group) return [];
+    if (qualityTab === 'all') return group.variants;
+    return group.variants.filter((v) => {
+      const p = parseFileTitle(v.file_name, v.caption);
+      return p.quality === qualityTab;
+    });
+  }, [group, qualityTab]);
+
   const handleShare = () => {
     navigator.clipboard?.writeText(window.location.href).then(() => {
       setCopied(true);
@@ -126,10 +138,10 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 p-6 dark:bg-slate-950">
+      <div className="min-h-screen bg-slate-50 p-6 dark:bg-[#09090b]">
         <div className="mx-auto max-w-4xl space-y-4">
-          <div className="h-10 w-32 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
-          <div className="h-64 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-900" />
+          <div className="h-10 w-32 animate-pulse rounded-xl bg-slate-200 dark:bg-zinc-800" />
+          <div className="h-64 animate-pulse rounded-2xl bg-slate-200 dark:bg-zinc-900" />
         </div>
       </div>
     );
@@ -137,11 +149,11 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
 
   if (!group) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-6 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-6 text-slate-900 dark:bg-[#09090b] dark:text-zinc-100">
         <p className="text-lg font-semibold">File not found</p>
         <button
           onClick={onBack}
-          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white"
+          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to Home
@@ -159,7 +171,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
         : `Bot auto-deletes after ${autoDeleteSecs} sec`
       : 'Delivered via Telegram Bot';
 
-  const renderChannelButton = (v: FileItem, fullWidth = false) => {
+  const renderChannelButton = (v: FileItem) => {
     if (v.show_channel_link === false) return null;
     if (config.premium_channel_enabled && !v.channel_link) {
       const target = config.premium_url || '#';
@@ -168,9 +180,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
           href={target}
           target="_blank"
           rel="noreferrer"
-          className={`inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-400 transition hover:bg-amber-500/25 ${
-            fullWidth ? 'flex-1 py-2.5 text-sm' : ''
-          }`}
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-400 transition hover:bg-amber-500/25"
         >
           <Crown className="h-3.5 w-3.5" />
           Open in Channel (Premium)
@@ -183,9 +193,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
         href={v.channel_link}
         target="_blank"
         rel="noreferrer"
-        className={`inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 ${
-          fullWidth ? 'flex-1 py-2.5 text-sm' : ''
-        }`}
+        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
       >
         <ExternalLink className="h-3.5 w-3.5" />
         Open in Channel
@@ -194,12 +202,12 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <header className="border-b border-slate-200 bg-white/80 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/80">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3.5 sm:px-6">
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#09090b] dark:text-zinc-100">
+      <header className="border-b border-slate-200 bg-white/85 backdrop-blur-md dark:border-zinc-800/80 dark:bg-[#09090b]/90">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
           <button
             onClick={onBack}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900"
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-900"
           >
             <ArrowLeft className="h-4 w-4" />
             All Files
@@ -231,18 +239,24 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
       </header>
 
       <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6">
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 sm:p-6">
           <div className="flex flex-col gap-5 sm:flex-row">
-            {group.posterUrl && (
+            {group.posterUrl ? (
               <img
                 src={group.posterUrl}
                 alt={group.cleanTitle}
-                className="h-60 w-40 shrink-0 self-center rounded-xl object-cover shadow-lg sm:self-start"
+                className="aspect-[2/3] w-40 shrink-0 self-center rounded-xl object-cover shadow-lg sm:self-start"
               />
+            ) : (
+              <div className="flex aspect-[2/3] w-40 shrink-0 flex-col items-center justify-center self-center rounded-xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-950 to-rose-950/50 p-4 text-center sm:self-start">
+                <Film className="mb-2 h-8 w-8 text-rose-400" />
+                <p className="line-clamp-3 text-xs font-bold text-zinc-100">{group.cleanTitle}</p>
+              </div>
             )}
+
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-sky-500">
+                <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-rose-400">
                   {group.category === 'adult' ? '18+' : group.category}
                 </span>
                 {group.rating && (
@@ -254,7 +268,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                 {group.qualities.map((q) => (
                   <span
                     key={q}
-                    className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                   >
                     {q}
                   </span>
@@ -266,21 +280,21 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
               </h1>
 
               {group.overview && (
-                <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
                   {group.overview}
                 </p>
               )}
 
-              <div className="mt-4 flex flex-wrap gap-3 text-xs text-slate-500 dark:text-slate-400">
+              <div className="mt-4 flex flex-wrap gap-3 text-xs text-slate-500 dark:text-zinc-400">
                 <span className="inline-flex items-center gap-1.5">
-                  <HardDrive className="h-4 w-4 text-sky-500" />
+                  <HardDrive className="h-4 w-4 text-rose-500" />
                   {group.variants.length > 1
                     ? `${group.variants.length} versions`
                     : formatBytes(primary.file_size)}
                 </span>
                 <span>•</span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Clock className="h-4 w-4 text-sky-500" />
+                  <Clock className="h-4 w-4 text-rose-500" />
                   {new Date(group.latestDate).toLocaleString()}
                 </span>
               </div>
@@ -301,31 +315,49 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
           </div>
         </section>
 
-        <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
+        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Download Options ({group.variants.length})
+            <h2 className="border-l-4 border-rose-600 pl-2.5 text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-zinc-200">
+              Download Options ({filteredVariants.length})
             </h2>
             {primary.category !== 'direct_link' && (
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="text-xs text-slate-500 dark:text-zinc-400">
                 {autoDeleteLabel}
               </span>
             )}
           </div>
 
+          {group.qualities.length > 1 && (
+            <div className="flex flex-wrap gap-1.5">
+              {['all', ...group.qualities].map((q) => (
+                <button
+                  key={q}
+                  onClick={() => setQualityTab(q)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    qualityTab === q
+                      ? 'bg-rose-600 text-white'
+                      : 'border border-slate-200 bg-slate-100 text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                  }`}
+                >
+                  {q === 'all' ? 'All Qualities' : q}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="space-y-3">
-            {group.variants.map((v) => {
+            {filteredVariants.map((v) => {
               const parsed = parseFileTitle(v.file_name, v.caption);
               return (
                 <div
                   key={v.short_id}
-                  className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60"
+                  className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/70"
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         {parsed.quality && (
-                          <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-400">
+                          <span className="rounded bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
                             {parsed.quality}
                           </span>
                         )}
@@ -334,11 +366,11 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                             {parsed.tag}
                           </span>
                         )}
-                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        <span className="text-xs font-bold text-slate-800 dark:text-zinc-200">
                           {formatBytes(v.file_size)}
                         </span>
                       </div>
-                      <p className="mt-1 break-all text-xs font-medium text-slate-700 dark:text-slate-300">
+                      <p className="mt-1.5 break-all text-xs text-slate-600 dark:text-zinc-400">
                         {v.file_name}
                       </p>
                     </div>
@@ -349,7 +381,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                           href={v.bot_link}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-500"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
                         >
                           <Send className="h-3.5 w-3.5" />
                           Get via Bot
@@ -360,25 +392,25 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                   </div>
 
                   {v.direct_links && v.direct_links.length > 0 && (
-                    <div className="grid grid-cols-1 gap-2 border-t border-slate-200 pt-3 dark:border-slate-800 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2 border-t border-slate-200 pt-3 dark:border-zinc-800 sm:grid-cols-2">
                       {v.direct_links.map((dl, idx) => (
                         <a
                           key={`${dl.url}-${idx}`}
                           href={dl.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="flex items-center justify-between gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-400 transition hover:bg-cyan-500/20"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/20"
                         >
                           <span className="flex items-center gap-2 truncate">
                             <Link2 className="h-3.5 w-3.5 shrink-0" />
                             <span className="truncate">{dl.label}</span>
                             {dl.quality && (
-                              <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px]">
+                              <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px]">
                                 {dl.quality}
                               </span>
                             )}
                           </span>
-                          <span className="shrink-0 text-[11px] text-cyan-300/80">
+                          <span className="shrink-0 text-[11px] text-rose-300/80">
                             {dl.size || dl.host}
                           </span>
                         </a>
@@ -394,12 +426,12 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
         {suggestions.length > 0 && (
           <section className="space-y-3 pt-2">
             <div className="flex items-center gap-2">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <h2 className="border-l-4 border-rose-600 pl-2.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-zinc-200">
                 You May Also Like
               </h2>
-              <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+              <div className="h-px flex-1 bg-slate-200 dark:bg-zinc-800" />
             </div>
-            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               {suggestions.map((item) => (
                 <FileCard
                   key={`sug-${item.groupKey}`}
