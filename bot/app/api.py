@@ -16,8 +16,11 @@ from app.models import BackfillIn, ChannelIn, FileUpdateIn, SettingsUpdateIn
 def _enrich_file(doc: dict[str, Any], bot_username: str) -> dict[str, Any]:
     out = {k: v for k, v in doc.items() if k not in ("file_id", "file_unique_id")}
     bot_user = bot_username.lstrip("@")
+    is_direct_link = doc.get("category") == "direct_link"
     out["bot_link"] = (
-        f"https://t.me/{bot_user}?start=file_{doc['short_id']}" if bot_user else ""
+        f"https://t.me/{bot_user}?start=file_{doc['short_id']}"
+        if (bot_user and not is_direct_link)
+        else ""
     )
     out["channel_link"] = build_channel_link(
         doc["chat_id"], doc["message_id"], doc.get("channel_username")

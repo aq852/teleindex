@@ -125,12 +125,14 @@ export function FileModal({ group, autoDeleteSeconds, onClose }: FileModalProps)
               </div>
             )}
 
-            <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-              {autoDeleteLabel}. Force-join channel membership may be required by the bot.
-            </p>
+            {primary.category !== 'direct_link' && (
+              <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+                {autoDeleteLabel}. Force-join channel membership may be required by the bot.
+              </p>
+            )}
 
             <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
-              {primary.bot_link ? (
+              {primary.category !== 'direct_link' && primary.bot_link && (
                 <a
                   href={primary.bot_link}
                   target="_blank"
@@ -140,10 +142,6 @@ export function FileModal({ group, autoDeleteSeconds, onClose }: FileModalProps)
                   <Send className="h-4 w-4" />
                   Get via Bot
                 </a>
-              ) : (
-                <span className="flex flex-1 items-center justify-center rounded-xl bg-slate-200 px-4 py-2.5 text-sm text-slate-500 dark:bg-slate-800">
-                  Bot link unavailable
-                </span>
               )}
               <a
                 href={primary.channel_link}
