@@ -1,0 +1,136 @@
+from datetime import datetime, timedelta, timezone
+import pytest
+from mongomock_motor import AsyncMongoMockClient
+
+from app.config import Settings
+from app.db import Database
+
+
+def test_settings_parsing():
+    settings = Settings(
+        BOT_TOKEN="123:abc",
+        API_ID=12345,
+        API_HASH="hash123",
+        MONGO_URI="mongodb://localhost:27017",
+        ADMIN_IDS="111, 222,333",
+        ALLOWED_ORIGINS="https://app.vercel.app, http://localhost:5173",
+        ADMIN_API_KEY="secret-key",
+    )
+    assert settings.admin_id_set == {111, 222, 333}
+    assert settings.allowed_origins_list == [
+        "https://app.vercel.app",
+        "http://localhost:5173",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_upsert_and_list_files_time_wise():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_test"])
+    await db.ensure_indexes()
+
+    now = datetime.now(timezone.utc)
+    sid1, created1 = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 10,
+            "channel_title": "Vault",
+            "channel_username": None,
+            "file_id": "f1",
+            "file_unique_id": "u1",
+            "file_name": "Alpha.mkv",
+            "file_size": 1024,
+            "mime_type": "video/x-matroska",
+            "category": "video",
+            "caption": "HD movie",
+            "message_date": now - timedelta(hours=2),
+        }
+    )
+    sid2, created2 = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 11,
+            "channel_title": "Vault",
+            "channel_username": None,
+            "file_id": "f2",
+            "file_unique_id": "u2",
+            "file_name": "Guide.pdf",
+            "file_size": 512,
+            "mime_type": "application/pdf",
+            "category": "document",
+            "caption": "Python notes",
+            "message_date": now,
+        }
+    )
+    assert created1 is True and created2 is True
+    assert sid1 != sid2
+
+    # Upserting same (chat_id, message_id) should not duplicate and should preserve short_id
+    sid1_again, created1_again = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 10,
+            "channel_title": "Vault",
+            "channel_username": None,
+            "file_id": "f1-updated",
+            "file_unique_id": "u1",
+            "file_name": "Alpha.mkv",
+            "file_size": 1024,
+            "mime_type": "video/x-matroska",
+            "category": "video",
+            "caption": "HD movie",
+            "message_date": now - timedelta(hours=2),
+        }
+    )
+    assert created1_again is False
+    assert sid1_again == sid1
+
+    items, total = await db.list_files(
+        page=1, limit=10, q=None, category=None, sort="newest"
+    )
+    assert total == 2
+    assert items[0]["short_id"] == sid2
+
+    items_q, total_q = await db.list_files(
+        page=1, limit=10, q="guide", category="document", sort="newest"
+    )
+    assert total_q == 1
+    assert items_q[0]["file_name"] == "Guide.pdf"
+
+
+@pytest.mark.asyncio
+async def test_channels_settings_jobs_and_pending_deletes():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_test_2"])
+    await db.ensure_indexes()
+
+    await db.upsert_channel(
+        {
+            "chat_id": -100123,
+            "title": "Main Channel",
+            "username": "mainchan",
+            "invite_link": "https://t.me/mainchan",
+            "role": "both",
+        }
+    )
+    chans = await db.list_channels(role="force_join")
+    assert len(chans) == 1
+    assert chans[0]["chat_id"] == -100123
+
+    gs = await db.get_global_settings()
+    assert gs["auto_delete_seconds"] == 300
+    updated_gs = await db.update_global_settings(
+        {"auto_delete_seconds": 600, "site_title": "MyVault"}
+    )
+    assert updated_gs["auto_delete_seconds"] == 600
+    assert updated_gs["site_title"] == "MyVault"
+
+    now = datetime.now(timezone.utc)
+    await db.add_pending_delete(111, 222, now - timedelta(seconds=5))
+    await db.add_pending_delete(111, 333, now + timedelta(seconds=60))
+    due = await db.pop_due_deletes(now)
+    assert len(due) == 1
+    assert due[0]["message_id"] == 222
+    await db.remove_pending_delete(due[0]["_id"])
+    due_after = await db.pop_due_deletes(now)
+    assert len(due_after) == 0

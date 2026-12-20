@@ -1,0 +1,252 @@
+import re
+import secrets
+from datetime import datetime, timezone
+from typing import Any
+
+from pymongo import ASCENDING, DESCENDING
+
+
+class Database:
+    """Async MongoDB repository for TeleIndex."""
+
+    def __init__(self, db: Any) -> None:
+        self.db = db
+        self.files = db["files"]
+        self.channels = db["channels"]
+        self.settings = db["settings"]
+        self.index_jobs = db["index_jobs"]
+        self.pending_deletes = db["pending_deletes"]
+
+    async def ensure_indexes(self) -> None:
+        await self.files.create_index("short_id", unique=True)
+        await self.files.create_index(
+            [("chat_id", ASCENDING), ("message_id", ASCENDING)], unique=True
+        )
+        await self.files.create_index([("message_date", DESCENDING)])
+        await self.files.create_index("category")
+        await self.channels.create_index("chat_id", unique=True)
+        await self.index_jobs.create_index("job_id", unique=True)
+        await self.pending_deletes.create_index("delete_at")
+
+    async def upsert_file(self, doc: dict[str, Any]) -> tuple[str, bool]:
+        now = datetime.now(timezone.utc)
+        existing = await self.files.find_one(
+            {"chat_id": doc["chat_id"], "message_id": doc["message_id"]},
+            {"short_id": 1},
+        )
+        if existing:
+            short_id = existing["short_id"]
+            await self.files.update_one(
+                {"_id": existing["_id"]},
+                {
+                    "$set": {
+                        "channel_title": doc.get("channel_title"),
+                        "channel_username": doc.get("channel_username"),
+                        "file_id": doc["file_id"],
+                        "file_unique_id": doc.get("file_unique_id"),
+                        "file_name": doc["file_name"],
+                        "file_size": doc.get("file_size", 0),
+                        "mime_type": doc.get("mime_type"),
+                        "category": doc.get("category", "other"),
+                        "caption": doc.get("caption"),
+                        "message_date": doc.get("message_date", now),
+                    }
+                },
+            )
+            return short_id, False
+
+        short_id = secrets.token_urlsafe(6).replace("-", "x").replace("_", "y")
+        payload = {
+            "short_id": short_id,
+            "chat_id": doc["chat_id"],
+            "message_id": doc["message_id"],
+            "channel_title": doc.get("channel_title"),
+            "channel_username": doc.get("channel_username"),
+            "file_id": doc["file_id"],
+            "file_unique_id": doc.get("file_unique_id"),
+            "file_name": doc["file_name"],
+            "file_size": doc.get("file_size", 0),
+            "mime_type": doc.get("mime_type"),
+            "category": doc.get("category", "other"),
+            "caption": doc.get("caption"),
+            "message_date": doc.get("message_date", now),
+            "indexed_at": now,
+            "hidden": False,
+            "clicks": 0,
+        }
+        await self.files.insert_one(payload)
+        return short_id, True
+
+    async def get_file(
+        self, short_id: str, include_hidden: bool = False
+    ) -> dict[str, Any] | None:
+        query: dict[str, Any] = {"short_id": short_id}
+        if not include_hidden:
+            query["hidden"] = {"$ne": True}
+        return await self.files.find_one(query, {"_id": 0})
+
+    async def list_files(
+        self,
+        page: int = 1,
+        limit: int = 24,
+        q: str | None = None,
+        category: str | None = None,
+        sort: str = "newest",
+        include_hidden: bool = False,
+    ) -> tuple[list[dict[str, Any]], int]:
+        query: dict[str, Any] = {}
+        if not include_hidden:
+            query["hidden"] = {"$ne": True}
+        if category and category != "all":
+            query["category"] = category
+        if q and q.strip():
+            pattern = re.escape(q.strip())
+            query["$or"] = [
+                {"file_name": {"$regex": pattern, "$options": "i"}},
+                {"caption": {"$regex": pattern, "$options": "i"}},
+            ]
+
+        sort_spec = [("message_date", DESCENDING)]
+        if sort == "oldest":
+            sort_spec = [("message_date", ASCENDING)]
+        elif sort == "largest":
+            sort_spec = [("file_size", DESCENDING), ("message_date", DESCENDING)]
+
+        total = await self.files.count_documents(query)
+        skip = max(page - 1, 0) * limit
+        cursor = self.files.find(query, {"_id": 0}).sort(sort_spec).skip(skip).limit(limit)
+        items = await cursor.to_list(length=limit)
+        return items, total
+
+    async def increment_clicks(self, short_id: str) -> None:
+        await self.files.update_one({"short_id": short_id}, {"$inc": {"clicks": 1}})
+
+    async def update_file(
+        self, short_id: str, updates: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        clean = {k: v for k, v in updates.items() if v is not None}
+        if clean:
+            await self.files.update_one({"short_id": short_id}, {"$set": clean})
+        return await self.get_file(short_id, include_hidden=True)
+
+    async def delete_file(self, short_id: str) -> bool:
+        res = await self.files.delete_one({"short_id": short_id})
+        return res.deleted_count > 0
+
+    async def get_stats(self) -> dict[str, Any]:
+        total_files = await self.files.count_documents({"hidden": {"$ne": True}})
+        pipeline = [
+            {"$match": {"hidden": {"$ne": True}}},
+            {
+                "$group": {
+                    "_id": "$category",
+                    "count": {"$sum": 1},
+                    "size": {"$sum": "$file_size"},
+                }
+            },
+        ]
+        by_category: dict[str, int] = {}
+        total_size = 0
+        async for row in self.files.aggregate(pipeline):
+            cat = row["_id"] or "other"
+            by_category[cat] = row["count"]
+            total_size += row.get("size", 0) or 0
+        return {
+            "total_files": total_files,
+            "total_size": total_size,
+            "categories": by_category,
+        }
+
+    async def upsert_channel(self, doc: dict[str, Any]) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        payload = {
+            "chat_id": doc["chat_id"],
+            "title": doc.get("title", ""),
+            "username": doc.get("username"),
+            "invite_link": doc.get("invite_link"),
+            "role": doc.get("role", "index_source"),
+            "added_at": now,
+        }
+        await self.channels.update_one(
+            {"chat_id": doc["chat_id"]}, {"$set": payload}, upsert=True
+        )
+        return await self.channels.find_one({"chat_id": doc["chat_id"]}, {"_id": 0})
+
+    async def list_channels(self, role: str | None = None) -> list[dict[str, Any]]:
+        query: dict[str, Any] = {}
+        if role:
+            query["role"] = {"$in": [role, "both"]}
+        return await self.channels.find(query, {"_id": 0}).sort("added_at", DESCENDING).to_list(length=100)
+
+    async def delete_channel(self, chat_id: int) -> bool:
+        res = await self.channels.delete_one({"chat_id": chat_id})
+        return res.deleted_count > 0
+
+    async def get_global_settings(self) -> dict[str, Any]:
+        doc = await self.settings.find_one({"_id": "global"})
+        if not doc:
+            doc = {
+                "_id": "global",
+                "auto_delete_seconds": 300,
+                "site_title": "TeleIndex",
+                "site_subtitle": "Fast, searchable Telegram file archive",
+            }
+            await self.settings.insert_one(doc)
+        doc.pop("_id", None)
+        return doc
+
+    async def update_global_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
+        await self.get_global_settings()
+        clean = {k: v for k, v in updates.items() if v is not None}
+        if clean:
+            await self.settings.update_one({"_id": "global"}, {"$set": clean})
+        return await self.get_global_settings()
+
+    async def create_job(self, doc: dict[str, Any]) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        payload = {
+            "job_id": doc["job_id"],
+            "chat_id": doc["chat_id"],
+            "start_msg_id": doc.get("start_msg_id", 1),
+            "end_msg_id": doc["end_msg_id"],
+            "current_msg_id": doc.get("start_msg_id", 1),
+            "indexed_count": 0,
+            "skipped_count": 0,
+            "status": "running",
+            "started_at": now,
+            "updated_at": now,
+            "error": None,
+        }
+        await self.index_jobs.insert_one(payload)
+        payload.pop("_id", None)
+        return payload
+
+    async def update_job(self, job_id: str, updates: dict[str, Any]) -> None:
+        updates["updated_at"] = datetime.now(timezone.utc)
+        await self.index_jobs.update_one({"job_id": job_id}, {"$set": updates})
+
+    async def get_job(self, job_id: str) -> dict[str, Any] | None:
+        return await self.index_jobs.find_one({"job_id": job_id}, {"_id": 0})
+
+    async def list_jobs(self, limit: int = 20) -> list[dict[str, Any]]:
+        return (
+            await self.index_jobs.find({}, {"_id": 0})
+            .sort("started_at", DESCENDING)
+            .limit(limit)
+            .to_list(length=limit)
+        )
+
+    async def add_pending_delete(
+        self, chat_id: int, message_id: int, delete_at: datetime
+    ) -> None:
+        await self.pending_deletes.insert_one(
+            {"chat_id": chat_id, "message_id": message_id, "delete_at": delete_at}
+        )
+
+    async def pop_due_deletes(self, now: datetime) -> list[dict[str, Any]]:
+        return await self.pending_deletes.find(
+            {"delete_at": {"$lte": now}}
+        ).to_list(length=200)
+
+    async def remove_pending_delete(self, doc_id: Any) -> None:
+        await self.pending_deletes.delete_one({"_id": doc_id})
