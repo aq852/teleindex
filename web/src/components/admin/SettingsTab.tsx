@@ -26,6 +26,8 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [shortenerUrl, setShortenerUrl] = useState('');
   const [shortenerApiKey, setShortenerApiKey] = useState('');
   const [streamEnabled, setStreamEnabled] = useState(false);
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [maintenanceMessage, setMaintenanceMessage] = useState('');
   const [cleanWords, setCleanWords] = useState('');
   const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
   const [premiumChannelEnabled, setPremiumChannelEnabled] = useState(false);
@@ -55,6 +57,8 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setShortenerUrl(cfg.shortener_url || '');
       setShortenerApiKey(cfg.shortener_api_key || '');
       setStreamEnabled(Boolean(cfg.stream_enabled));
+      setMaintenanceMode(Boolean(cfg.maintenance_mode));
+      setMaintenanceMessage(cfg.maintenance_message || '');
       setCleanWords(cfg.clean_words || '');
       setHiddenCategories(cfg.hidden_categories || []);
       setPremiumChannelEnabled(Boolean(cfg.premium_channel_enabled));
@@ -101,6 +105,8 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       shortener_url: shortenerUrl,
       shortener_api_key: shortenerApiKey,
       stream_enabled: streamEnabled,
+      maintenance_mode: maintenanceMode,
+      maintenance_message: maintenanceMessage,
       clean_words: cleanWords,
       hidden_categories: hiddenCategories,
       premium_channel_enabled: premiumChannelEnabled,
@@ -328,6 +334,23 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           />
           Enable In-Browser Video Streaming (Watch / Preview button — keep OFF on free tier if slow)
         </label>
+      </div>
+      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <label className="flex items-center gap-2 text-xs font-medium text-amber-300">
+          <input
+            type="checkbox"
+            checked={maintenanceMode}
+            onChange={(e) => setMaintenanceMode(e.target.checked)}
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          Maintenance Mode (pauses bot for non-admins &amp; shows notice on portal)
+        </label>
+        <input
+          value={maintenanceMessage}
+          onChange={(e) => setMaintenanceMessage(e.target.value)}
+          placeholder="We are currently undergoing maintenance. Please check back shortly!"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-amber-500"
+        />
       </div>
       <div>
         <label className="mb-1 block text-xs font-medium text-slate-400">

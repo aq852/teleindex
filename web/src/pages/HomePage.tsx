@@ -590,6 +590,11 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
       </div>
 
       <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
+        {config.maintenance_mode && (
+          <div className="mb-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+            🛠️ {config.maintenance_message || 'We are currently undergoing maintenance. Please check back shortly!'}
+          </div>
+        )}
         {loading ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {Array.from({ length: 12 }).map((_, idx) => (

@@ -519,3 +519,53 @@ async def test_user_stats_and_broadcast_cleanup():
     res = await run_broadcast(tg, db, text="Hello everyone!")
     assert res == {"total": 2, "sent": 1, "failed": 0, "removed": 1}
     assert await db.count_bot_users() == 1
+
+
+@pytest.mark.asyncio
+async def test_redeem_codes_ban_and_maintenance():
+    from app.bot_handlers import handle_file_delivery
+
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_redeem_ban_maint"])
+    await db.ensure_indexes()
+
+    # 1. Redeem code one-time use + VIP activation
+    codes = await db.create_redeem_codes(days=15, count=1, note="Promo")
+    code = codes[0]["code"]
+    assert code.startswith("VIP-")
+    red = await db.redeem_code(code, user_id=201)
+    assert red is not None and red["days"] == 15
+    assert await db.is_premium_user(201) is True
+    assert await db.redeem_code(code, user_id=202) is None  # already used
+
+    # 2. Ban & Maintenance checks
+    sid, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 10,
+            "file_id": "f10",
+            "file_unique_id": "u10",
+            "file_name": "Test.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    await db.ban_user(301, "Spam")
+    tg_ban = FakeClient()
+    await handle_file_delivery(tg_ban, db, user_id=301, reply_target=301, short_id=sid)
+    assert len(tg_ban.copied) == 0
+    assert "banned" in tg_ban.sent_messages[0][1].lower()
+
+    await db.unban_user(301)
+    await db.update_global_settings({"maintenance_mode": True, "maintenance_message": "Upgrading!"})
+
+    tg_maint = FakeClient()
+    await handle_file_delivery(tg_maint, db, user_id=301, reply_target=301, short_id=sid, admin_ids={999})
+    assert len(tg_maint.copied) == 0
+    assert "Upgrading!" in tg_maint.sent_messages[0][1]
+
+    tg_admin = FakeClient()
+    await handle_file_delivery(tg_admin, db, user_id=999, reply_target=999, short_id=sid, admin_ids={999})
+    assert len(tg_admin.copied) == 1

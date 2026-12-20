@@ -70,6 +70,8 @@ export interface PublicConfig {
   max_direct_mb?: number;
   max_stream_mb?: number;
   stream_enabled?: boolean;
+  maintenance_mode?: boolean;
+  maintenance_message?: string;
 }
 
 export interface StatsResponse {
@@ -111,4 +113,19 @@ export interface PremiumUserItem {
   expires_at: string;
   note?: string;
   added_at?: string;
+}
+
+export interface RedeemCodeItem {
+  code: string;
+  days: number;
+  note?: string;
+  used_by?: number | null;
+  used_at?: string | null;
+  created_at: string;
+}
+
+export interface BannedUserItem {
+  user_id: number;
+  reason?: string;
+  banned_at: string;
 }

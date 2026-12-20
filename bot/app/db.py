@@ -41,6 +41,8 @@ class Database:
         self.bot_users = db["bot_users"]
         self.premium_users = db["premium_users"]
         self.season_tokens = db["season_tokens"]
+        self.redeem_codes = db["redeem_codes"]
+        self.banned_users = db["banned_users"]
 
     async def ensure_indexes(self) -> None:
         for col in self.file_collections:
@@ -56,6 +58,8 @@ class Database:
         await self.bot_users.create_index("user_id", unique=True)
         await self.premium_users.create_index("user_id", unique=True)
         await self.premium_users.create_index("expires_at")
+        await self.redeem_codes.create_index("code", unique=True)
+        await self.banned_users.create_index("user_id", unique=True)
 
     async def _get_shard_used_bytes(self, idx: int) -> int:
         now_ts = time.monotonic()
@@ -581,6 +585,8 @@ class Database:
                     "shortener_url": "",
                     "shortener_api_key": "",
                     "stream_enabled": False,
+                    "maintenance_mode": False,
+                    "maintenance_message": "We are currently undergoing maintenance. Please check back shortly!",
                     "clean_words": "",
                     "hidden_categories": [],
                 }
@@ -607,6 +613,11 @@ class Database:
         doc.setdefault("shortener_url", "")
         doc.setdefault("shortener_api_key", "")
         doc.setdefault("stream_enabled", False)
+        doc.setdefault("maintenance_mode", False)
+        doc.setdefault(
+            "maintenance_message",
+            "We are currently undergoing maintenance. Please check back shortly!",
+        )
         doc.setdefault("clean_words", "")
         doc.setdefault("hidden_categories", [])
         return doc
@@ -653,6 +664,91 @@ class Database:
         if doc:
             doc.pop("_id", None)
         return doc
+
+    async def create_redeem_codes(
+        self, days: int = 30, count: int = 1, note: str = ""
+    ) -> list[dict[str, Any]]:
+        now = datetime.now(timezone.utc)
+        created: list[dict[str, Any]] = []
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        for _ in range(max(1, min(count, 50))):
+            suffix = "".join(secrets.choice(alphabet) for _ in range(6))
+            code = f"VIP-{suffix}"
+            doc = {
+                "code": code,
+                "days": days,
+                "note": note,
+                "used_by": None,
+                "used_at": None,
+                "created_at": now,
+            }
+            await self.redeem_codes.insert_one(dict(doc))
+            created.append(doc)
+        return created
+
+    async def list_redeem_codes(self, limit: int = 100) -> list[dict[str, Any]]:
+        docs = (
+            await self.redeem_codes.find({})
+            .sort("created_at", DESCENDING)
+            .limit(limit)
+            .to_list(length=limit)
+        )
+        for d in docs:
+            d.pop("_id", None)
+        return docs
+
+    async def delete_redeem_code(self, code: str) -> bool:
+        res = await self.redeem_codes.delete_one({"code": code.strip().upper()})
+        return res.deleted_count > 0
+
+    async def redeem_code(self, code: str, user_id: int) -> dict[str, Any] | None:
+        now = datetime.now(timezone.utc)
+        doc = await self.redeem_codes.find_one_and_update(
+            {"code": code.strip().upper(), "used_by": None},
+            {"$set": {"used_by": user_id, "used_at": now}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if not doc:
+            return None
+        prem = await self.add_premium_user(
+            user_id, days=int(doc["days"]), note=f"Redeem: {doc['code']}"
+        )
+        return {
+            "code": doc["code"],
+            "days": int(doc["days"]),
+            "expires_at": prem["expires_at"],
+        }
+
+    async def ban_user(self, user_id: int, reason: str = "") -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        doc = {
+            "user_id": user_id,
+            "reason": reason.strip(),
+            "banned_at": now,
+        }
+        await self.banned_users.update_one(
+            {"user_id": user_id}, {"$set": doc}, upsert=True
+        )
+        return doc
+
+    async def unban_user(self, user_id: int) -> bool:
+        res = await self.banned_users.delete_one({"user_id": user_id})
+        return res.deleted_count > 0
+
+    async def is_banned(self, user_id: int) -> bool:
+        doc = await self.banned_users.find_one({"user_id": user_id}, {"_id": 1})
+        return doc is not None
+
+    async def list_banned_users(self, limit: int = 100) -> list[dict[str, Any]]:
+        docs = (
+            await self.banned_users.find({})
+            .sort("banned_at", DESCENDING)
+            .limit(limit)
+            .to_list(length=limit)
+        )
+        for d in docs:
+            d.pop("_id", None)
+        return docs
 
     async def create_job(self, doc: dict[str, Any]) -> dict[str, Any]:
         now = datetime.now(timezone.utc)

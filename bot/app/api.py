@@ -17,11 +17,13 @@ from app.digest import send_daily_digest
 from app.extractor import build_channel_link
 from app.models import (
     BackfillIn,
+    BanUserIn,
     BroadcastIn,
     ChannelIn,
     ChannelUpdateIn,
     FileUpdateIn,
     PremiumUserIn,
+    RedeemCodeCreateIn,
     SettingsUpdateIn,
 )
 from app.tmdb import clear_tmdb_cache, fetch_tmdb_metadata
@@ -141,6 +143,8 @@ def create_api_app(
             "max_direct_mb": settings.MAX_DIRECT_MB,
             "max_stream_mb": settings.MAX_STREAM_MB,
             "stream_enabled": bool(gs.get("stream_enabled", False)),
+            "maintenance_mode": bool(gs.get("maintenance_mode", False)),
+            "maintenance_message": gs.get("maintenance_message") or "",
         }
 
     @app.get("/api/premium-status")
@@ -430,6 +434,32 @@ def create_api_app(
     @app.delete("/api/admin/premium/{user_id}", dependencies=[Depends(require_admin)])
     async def admin_remove_premium(user_id: int) -> dict[str, bool]:
         return {"removed": await db.remove_premium_user(user_id)}
+
+    @app.get("/api/admin/redeem-codes", dependencies=[Depends(require_admin)])
+    async def admin_list_redeem_codes() -> list[dict[str, Any]]:
+        return await db.list_redeem_codes()
+
+    @app.post("/api/admin/redeem-codes", dependencies=[Depends(require_admin)])
+    async def admin_create_redeem_codes(payload: RedeemCodeCreateIn) -> list[dict[str, Any]]:
+        return await db.create_redeem_codes(
+            days=payload.days, count=payload.count, note=payload.note
+        )
+
+    @app.delete("/api/admin/redeem-codes/{code}", dependencies=[Depends(require_admin)])
+    async def admin_delete_redeem_code(code: str) -> dict[str, bool]:
+        return {"deleted": await db.delete_redeem_code(code)}
+
+    @app.get("/api/admin/bans", dependencies=[Depends(require_admin)])
+    async def admin_list_bans() -> list[dict[str, Any]]:
+        return await db.list_banned_users()
+
+    @app.post("/api/admin/bans", dependencies=[Depends(require_admin)])
+    async def admin_ban_user(payload: BanUserIn) -> dict[str, Any]:
+        return await db.ban_user(payload.user_id, payload.reason)
+
+    @app.delete("/api/admin/bans/{user_id}", dependencies=[Depends(require_admin)])
+    async def admin_unban_user(user_id: int) -> dict[str, bool]:
+        return {"unbanned": await db.unban_user(user_id)}
 
     sync_state: dict[str, Any] = {"running": False, "updated": 0, "checked": 0}
 

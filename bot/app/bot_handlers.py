@@ -99,6 +99,27 @@ async def check_force_join(
     return missing
 
 
+async def check_user_access(
+    client: Any,
+    db: Database,
+    user_id: int,
+    reply_target: int,
+    admin_ids: set[int] | None = None,
+) -> bool:
+    """Block banned users and enforce maintenance mode for non-admins."""
+    if admin_ids and user_id in admin_ids:
+        return True
+    if await db.is_banned(user_id):
+        await client.send_message(reply_target, "🚫 You are banned from using this bot.")
+        return False
+    gs = await db.get_global_settings()
+    if gs.get("maintenance_mode"):
+        msg = gs.get("maintenance_message") or "We are currently undergoing maintenance."
+        await client.send_message(reply_target, f"🛠️ {msg}")
+        return False
+    return True
+
+
 async def handle_file_delivery(
     client: Any,
     db: Database,
@@ -108,6 +129,8 @@ async def handle_file_delivery(
     admin_ids: set[int] | None = None,
 ) -> None:
     """Verify Force Join, copy file to user DM, and schedule auto-delete."""
+    if not await check_user_access(client, db, user_id, reply_target, admin_ids):
+        return
     settings = await db.get_global_settings()
     wait_sec = get_rate_limit_remaining(
         "delivery", user_id, int(settings.get("rate_limit_seconds", 10)), admin_ids
@@ -296,6 +319,8 @@ async def handle_season_delivery(
     skip_shortener: bool = False,
 ) -> None:
     """Verify Force Join (and optional shortener) and deliver season episodes in batches of 15."""
+    if not await check_user_access(client, db, user_id, reply_target, admin_ids):
+        return
     gs = await db.get_global_settings()
     wait_sec = get_rate_limit_remaining(
         "delivery", user_id, int(gs.get("rate_limit_seconds", 10)), admin_ids
@@ -693,6 +718,10 @@ def register_handlers(
                 message.from_user.first_name,
                 message.from_user.username,
             )
+            if not await check_user_access(
+                client, db, message.from_user.id, message.chat.id, settings.admin_id_set
+            ):
+                return
         parts = (message.text or "").split(maxsplit=1)
         if len(parts) == 2 and parts[1].startswith("sverify_"):
             token = parts[1][8:].strip()
@@ -772,6 +801,10 @@ def register_handlers(
                 message.from_user.first_name,
                 message.from_user.username,
             )
+            if not await check_user_access(
+                client, db, message.from_user.id, message.chat.id, settings.admin_id_set
+            ):
+                return
         parts = (message.text or "").split(maxsplit=1)
         if len(parts) < 2 or not parts[1].strip():
             await message.reply_text("Usage: `/search <movie or file name>` (or just type the name directly!)")
@@ -918,6 +951,81 @@ def register_handlers(
     async def on_group_request(client: Any, message: Any) -> None:
         await handle_request_group_message(db, settings, message)
 
+    @app.on_message(filters.command("redeem") & filters.private)
+    async def on_redeem_cmd(client: Any, message: Any) -> None:
+        if not message.from_user:
+            return
+        if not await check_user_access(
+            client, db, message.from_user.id, message.chat.id, settings.admin_id_set
+        ):
+            return
+        parts = (message.text or "").split(maxsplit=1)
+        if len(parts) < 2 or not parts[1].strip():
+            await message.reply_text("Usage: `/redeem <VIP-CODE>`")
+            return
+        res = await db.redeem_code(parts[1].strip(), message.from_user.id)
+        if not res:
+            await message.reply_text("❌ Invalid or already used redeem code.")
+            return
+        exp = res["expires_at"].strftime("%Y-%m-%d %H:%M UTC")
+        await message.reply_text(
+            f"🎉 **VIP Activated!**\nCode: `{res['code']}` (`{res['days']} days`)\nExpires: `{exp}`"
+        )
+        await _send_log(
+            client, db, f"Code `{res['code']}` redeemed by `{message.from_user.id}` ({res['days']}d)."
+        )
+
+    @app.on_message(filters.command("gencode") & filters.private)
+    async def on_gencode_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        parts = (message.text or "").split()
+        days = int(parts[1]) if len(parts) >= 2 and parts[1].isdigit() else 30
+        count = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 1
+        codes = await db.create_redeem_codes(days=days, count=count)
+        lines = "\n".join(f"• `{c['code']}` ({c['days']}d)" for c in codes)
+        await message.reply_text(f"🎟️ **Generated Redeem Code(s):**\n\n{lines}")
+
+    @app.on_message(filters.command("ban") & filters.private)
+    async def on_ban_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        parts = (message.text or "").split(maxsplit=2)
+        if len(parts) < 2 or not parts[1].lstrip("-").isdigit():
+            await message.reply_text("Usage: `/ban <user_id> [reason]`")
+            return
+        uid = int(parts[1])
+        reason = parts[2].strip() if len(parts) >= 3 else ""
+        await db.ban_user(uid, reason)
+        await message.reply_text(f"🚫 Banned user `{uid}`.")
+
+    @app.on_message(filters.command("unban") & filters.private)
+    async def on_unban_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        parts = (message.text or "").split()
+        if len(parts) < 2 or not parts[1].lstrip("-").isdigit():
+            await message.reply_text("Usage: `/unban <user_id>`")
+            return
+        ok = await db.unban_user(int(parts[1]))
+        await message.reply_text(f"✅ Unbanned `{parts[1]}`." if ok else "User was not banned.")
+
+    @app.on_message(filters.command("maintenance") & filters.private)
+    async def on_maintenance_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        parts = (message.text or "").split(maxsplit=1)
+        if len(parts) < 2 or parts[1].strip().lower() not in ("on", "off"):
+            await message.reply_text("Usage: `/maintenance on` or `/maintenance off`")
+            return
+        enabled = parts[1].strip().lower() == "on"
+        await db.update_global_settings({"maintenance_mode": enabled})
+        await message.reply_text(f"🛠️ Maintenance Mode: **{'ON' if enabled else 'OFF'}**")
+
     @app.on_message(filters.command("stats") & filters.private)
     async def on_stats_cmd(client: Any, message: Any) -> None:
         if not message.from_user or message.from_user.id not in settings.admin_id_set:
@@ -1045,6 +1153,81 @@ def register_handlers(
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
         await handle_request_group_message(db, settings, message)
+
+    @app.on_message(filters.command("redeem") & filters.private)
+    async def on_redeem_cmd(client: Any, message: Any) -> None:
+        if not message.from_user:
+            return
+        if not await check_user_access(
+            client, db, message.from_user.id, message.chat.id, settings.admin_id_set
+        ):
+            return
+        parts = (message.text or "").split(maxsplit=1)
+        if len(parts) < 2 or not parts[1].strip():
+            await message.reply_text("Usage: `/redeem <VIP-CODE>`")
+            return
+        res = await db.redeem_code(parts[1].strip(), message.from_user.id)
+        if not res:
+            await message.reply_text("❌ Invalid or already used redeem code.")
+            return
+        exp = res["expires_at"].strftime("%Y-%m-%d %H:%M UTC")
+        await message.reply_text(
+            f"🎉 **VIP Activated!**\nCode: `{res['code']}` (`{res['days']} days`)\nExpires: `{exp}`"
+        )
+        await _send_log(
+            client, db, f"Code `{res['code']}` redeemed by `{message.from_user.id}` ({res['days']}d)."
+        )
+
+    @app.on_message(filters.command("gencode") & filters.private)
+    async def on_gencode_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        parts = (message.text or "").split()
+        days = int(parts[1]) if len(parts) >= 2 and parts[1].isdigit() else 30
+        count = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 1
+        codes = await db.create_redeem_codes(days=days, count=count)
+        lines = "\n".join(f"• `{c['code']}` ({c['days']}d)" for c in codes)
+        await message.reply_text(f"🎟️ **Generated Redeem Code(s):**\n\n{lines}")
+
+    @app.on_message(filters.command("ban") & filters.private)
+    async def on_ban_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        parts = (message.text or "").split(maxsplit=2)
+        if len(parts) < 2 or not parts[1].lstrip("-").isdigit():
+            await message.reply_text("Usage: `/ban <user_id> [reason]`")
+            return
+        uid = int(parts[1])
+        reason = parts[2].strip() if len(parts) >= 3 else ""
+        await db.ban_user(uid, reason)
+        await message.reply_text(f"🚫 Banned user `{uid}`.")
+
+    @app.on_message(filters.command("unban") & filters.private)
+    async def on_unban_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        parts = (message.text or "").split()
+        if len(parts) < 2 or not parts[1].lstrip("-").isdigit():
+            await message.reply_text("Usage: `/unban <user_id>`")
+            return
+        ok = await db.unban_user(int(parts[1]))
+        await message.reply_text(f"✅ Unbanned `{parts[1]}`." if ok else "User was not banned.")
+
+    @app.on_message(filters.command("maintenance") & filters.private)
+    async def on_maintenance_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        parts = (message.text or "").split(maxsplit=1)
+        if len(parts) < 2 or parts[1].strip().lower() not in ("on", "off"):
+            await message.reply_text("Usage: `/maintenance on` or `/maintenance off`")
+            return
+        enabled = parts[1].strip().lower() == "on"
+        await db.update_global_settings({"maintenance_mode": enabled})
+        await message.reply_text(f"🛠️ Maintenance Mode: **{'ON' if enabled else 'OFF'}**")
 
     @app.on_message(filters.command("stats") & filters.private)
     async def on_stats_cmd(client: Any, message: Any) -> None:

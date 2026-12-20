@@ -1,9 +1,11 @@
 import type {
+  BannedUserItem,
   ChannelItem,
   FileItem,
   IndexJobItem,
   PremiumUserItem,
   PublicConfig,
+  RedeemCodeItem,
   StatsResponse,
 } from '../types';
 
@@ -175,6 +177,8 @@ export function adminUpdateSettings(
     shortener_url?: string;
     shortener_api_key?: string;
     stream_enabled?: boolean;
+    maintenance_mode?: boolean;
+    maintenance_message?: string;
     clean_words?: string;
     hidden_categories?: string[];
   }
@@ -278,6 +282,56 @@ export function adminRemovePremium(
   userId: number
 ): Promise<{ removed: boolean }> {
   return request(`/api/admin/premium/${userId}`, {
+    method: 'DELETE',
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminListRedeemCodes(adminKey: string): Promise<RedeemCodeItem[]> {
+  return request('/api/admin/redeem-codes', { headers: adminHeaders(adminKey) });
+}
+
+export function adminCreateRedeemCodes(
+  adminKey: string,
+  payload: { days: number; count: number; note?: string }
+): Promise<RedeemCodeItem[]> {
+  return request('/api/admin/redeem-codes', {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function adminDeleteRedeemCode(
+  adminKey: string,
+  code: string
+): Promise<{ deleted: boolean }> {
+  return request(`/api/admin/redeem-codes/${encodeURIComponent(code)}`, {
+    method: 'DELETE',
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminListBans(adminKey: string): Promise<BannedUserItem[]> {
+  return request('/api/admin/bans', { headers: adminHeaders(adminKey) });
+}
+
+export function adminBanUser(
+  adminKey: string,
+  payload: { user_id: number; reason?: string }
+): Promise<BannedUserItem> {
+  return request('/api/admin/bans', {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function adminUnbanUser(
+  adminKey: string,
+  userId: number
+): Promise<{ unbanned: boolean }> {
+  return request(`/api/admin/bans/${userId}`, {
     method: 'DELETE',
     headers: adminHeaders(adminKey),
   });

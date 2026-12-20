@@ -98,6 +98,8 @@ class SettingsUpdateIn(BaseModel):
     shortener_url: str | None = Field(default=None, max_length=300)
     shortener_api_key: str | None = Field(default=None, max_length=200)
     stream_enabled: bool | None = None
+    maintenance_mode: bool | None = None
+    maintenance_message: str | None = Field(default=None, max_length=500)
     clean_words: str | None = Field(default=None, max_length=1000)
     hidden_categories: list[str] | None = None
 
@@ -116,3 +118,14 @@ class PremiumUserIn(BaseModel):
 
 class BroadcastIn(BaseModel):
     message: str = Field(..., min_length=1, max_length=4000)
+
+
+class RedeemCodeCreateIn(BaseModel):
+    days: int = Field(default=30, ge=1, le=3650)
+    count: int = Field(default=1, ge=1, le=50)
+    note: str = Field(default="", max_length=120)
+
+
+class BanUserIn(BaseModel):
+    user_id: int
+    reason: str = Field(default="", max_length=200)
