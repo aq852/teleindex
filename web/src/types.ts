@@ -62,6 +62,9 @@ export interface PublicConfig {
   log_channel_id?: number | null;
   digest_chat_id?: number | null;
   digest_enabled?: boolean;
+  shortener_enabled?: boolean;
+  shortener_url?: string;
+  shortener_api_key?: string;
   clean_words?: string;
   hidden_categories?: string[];
   max_direct_mb?: number;

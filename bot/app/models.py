@@ -94,6 +94,9 @@ class SettingsUpdateIn(BaseModel):
     log_channel_id: int | None = None
     digest_chat_id: int | None = None
     digest_enabled: bool | None = None
+    shortener_enabled: bool | None = None
+    shortener_url: str | None = Field(default=None, max_length=300)
+    shortener_api_key: str | None = Field(default=None, max_length=200)
     clean_words: str | None = Field(default=None, max_length=1000)
     hidden_categories: list[str] | None = None
 

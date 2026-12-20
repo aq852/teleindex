@@ -5,7 +5,9 @@ import secrets
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import quote_plus
 
+import httpx
 from hydrogram import filters
 from hydrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -186,6 +188,19 @@ async def handle_file_delivery(
         sent = await client.copy_message(**copy_kwargs)
     except Exception as exc:
         logger.warning("Failed to deliver file %s to user %s: %s", short_id, user_id, exc)
+        err_upper = str(exc).upper()
+        if any(
+            code in err_upper
+            for code in (
+                "MESSAGE_ID_INVALID",
+                "MESSAGE_EMPTY",
+                "CHAT_ID_INVALID",
+                "CHANNEL_INVALID",
+                "PEER_ID_INVALID",
+            )
+        ):
+            await db.update_file(short_id, {"hidden": True})
+            logger.info("Auto-hid deleted/invalid file %s", short_id)
         await client.send_message(
             reply_target,
             "Unable to deliver this file right now. It may have been removed from the source channel.",
@@ -200,6 +215,26 @@ async def handle_file_delivery(
         await db.add_pending_delete(user_id, sent.id, delete_at)
 
 
+async def _shorten_url(api_url: str, api_key: str, target_url: str) -> str | None:
+    """Shorten a URL using standard ?api=KEY&url=TARGET link shortener APIs."""
+    base = api_url.strip()
+    sep = "&" if "?" in base else "?"
+    req_url = f"{base}{sep}api={quote_plus(api_key.strip())}&url={quote_plus(target_url)}"
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as hc:
+            res = await hc.get(req_url)
+            if res.status_code != 200:
+                return None
+            data = res.json()
+            for key in ("shortenedUrl", "short_url", "shortened", "url"):
+                val = data.get(key)
+                if isinstance(val, str) and val.startswith("http"):
+                    return val
+    except Exception as exc:
+        logger.warning("Shortener API call failed: %s", exc)
+    return None
+
+
 async def handle_season_delivery(
     client: Any,
     db: Database,
@@ -208,8 +243,10 @@ async def handle_season_delivery(
     short_id: str,
     season_num: int,
     admin_ids: set[int] | None = None,
+    offset: int = 0,
+    skip_shortener: bool = False,
 ) -> None:
-    """Verify Force Join and deliver up to 15 episodes of a series season in order."""
+    """Verify Force Join (and optional shortener) and deliver season episodes in batches of 15."""
     gs = await db.get_global_settings()
     wait_sec = get_rate_limit_remaining(
         "delivery", user_id, int(gs.get("rate_limit_seconds", 10)), admin_ids
@@ -252,11 +289,42 @@ async def handle_season_delivery(
         )
         return
 
+    is_premium = await db.is_premium_user(user_id)
+    is_admin = bool(admin_ids and user_id in admin_ids)
+    if (
+        offset == 0
+        and not skip_shortener
+        and gs.get("shortener_enabled")
+        and gs.get("shortener_url")
+        and gs.get("shortener_api_key")
+        and not is_premium
+        and not is_admin
+    ):
+        me = await client.get_me()
+        bot_user = (getattr(me, "username", None) or "").lstrip("@")
+        if bot_user:
+            token = await db.create_season_token(user_id, short_id, season_num)
+            target_url = f"https://t.me/{bot_user}?start=sverify_{token}"
+            short_url = await _shorten_url(
+                gs["shortener_url"], gs["shortener_api_key"], target_url
+            )
+            if short_url:
+                kb = [[InlineKeyboardButton(f"🔓 Unlock Season {season_num}", url=short_url)]]
+                prem_url = (gs.get("premium_url") or "").strip()
+                if prem_url:
+                    kb.append([InlineKeyboardButton("👑 Get Premium (Skip Ads)", url=prem_url)])
+                await client.send_message(
+                    reply_target,
+                    f"To unlock **Season {season_num}** (all episodes), complete the short verification link below, or upgrade to **Premium** for instant direct access!",
+                    reply_markup=InlineKeyboardMarkup(kb),
+                )
+                return
+
     raw_name = re.sub(r"[._]+", " ", anchor.get("file_name") or "")
     prefix = re.split(r"\bS\d{1,2}\s*E\d{1,3}\b", raw_name, flags=re.I)[0].strip()
     query = prefix or raw_name[:40]
     items, _ = await db.list_files(
-        page=1, limit=80, q=query, category=anchor.get("category")
+        page=1, limit=120, q=query, category=anchor.get("category")
     )
 
     ep_re = re.compile(rf"\bS0*{season_num}\s*E(\d{{1,3}})\b", re.I)
@@ -269,11 +337,14 @@ async def handle_season_delivery(
         if ep_num not in by_ep:
             by_ep[ep_num] = item
 
-    episodes = [by_ep[k] for k in sorted(by_ep.keys())[:15]]
+    all_episodes = [by_ep[k] for k in sorted(by_ep.keys())]
+    if not all_episodes:
+        all_episodes = [anchor]
+    episodes = all_episodes[offset : offset + 15]
     if not episodes:
-        episodes = [anchor]
+        await client.send_message(reply_target, "No more episodes in this season.")
+        return
 
-    is_premium = await db.is_premium_user(user_id)
     delete_after = int(
         gs.get("premium_auto_delete_seconds", 3600)
         if is_premium
@@ -303,7 +374,31 @@ async def handle_season_delivery(
                 await db.add_pending_delete(user_id, sent.id, delete_at)
         except Exception as exc:
             logger.warning("Season ep delivery failed (%s): %s", ep_doc.get("short_id"), exc)
+            err_upper = str(exc).upper()
+            if any(
+                code in err_upper
+                for code in ("MESSAGE_ID_INVALID", "MESSAGE_EMPTY", "CHAT_ID_INVALID", "CHANNEL_INVALID", "PEER_ID_INVALID")
+            ):
+                await db.update_file(ep_doc["short_id"], {"hidden": True})
         await asyncio.sleep(0.35)
+
+    if len(all_episodes) > offset + 15:
+        next_start = offset + 16
+        next_end = min(len(all_episodes), offset + 30)
+        await client.send_message(
+            reply_target,
+            f"More episodes available in **Season {season_num}**!",
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton(
+                            f"Get Next Episodes (E{next_start}–E{next_end})",
+                            callback_data=f"season_more_{short_id}_{season_num}_{offset + 15}",
+                        )
+                    ]
+                ]
+            ),
+        )
     record_rate_limit("delivery", user_id)
 
 
@@ -550,6 +645,26 @@ def register_handlers(
                 message.from_user.username,
             )
         parts = (message.text or "").split(maxsplit=1)
+        if len(parts) == 2 and parts[1].startswith("sverify_"):
+            token = parts[1][8:].strip()
+            tok = await db.consume_season_token(token, message.from_user.id)
+            if not tok:
+                await message.reply_text(
+                    "Verification link expired or already used. Please tap **Get Full Season** again."
+                )
+                return
+            await handle_season_delivery(
+                client,
+                db,
+                message.from_user.id,
+                message.chat.id,
+                tok["short_id"],
+                int(tok["season_num"]),
+                admin_ids=settings.admin_id_set,
+                offset=0,
+                skip_shortener=True,
+            )
+            return
         if len(parts) == 2 and parts[1].startswith("season_"):
             seg = parts[1][7:].rsplit("_", 1)
             if len(seg) == 2 and seg[1].isdigit():
@@ -649,6 +764,24 @@ def register_handlers(
             settings,
             callback_query.from_user.id,
             callback_query.message.chat.id,
+        )
+
+    @app.on_callback_query(filters.regex(r"^season_more_(.+)_(\d+)_(\d+)$"))
+    async def on_season_more(client: Any, callback_query: Any) -> None:
+        short_id = callback_query.matches[0].group(1)
+        season_num = int(callback_query.matches[0].group(2))
+        offset = int(callback_query.matches[0].group(3))
+        await callback_query.answer()
+        await handle_season_delivery(
+            client,
+            db,
+            callback_query.from_user.id,
+            callback_query.message.chat.id,
+            short_id,
+            season_num,
+            admin_ids=settings.admin_id_set,
+            offset=offset,
+            skip_shortener=True,
         )
 
     @app.on_callback_query(filters.regex(r"^verify_season_(.+)_(\d+)$"))

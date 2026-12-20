@@ -22,6 +22,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [digestChatId, setDigestChatId] = useState('');
   const [digestEnabled, setDigestEnabled] = useState(false);
   const [digestStatus, setDigestStatus] = useState('');
+  const [shortenerEnabled, setShortenerEnabled] = useState(false);
+  const [shortenerUrl, setShortenerUrl] = useState('');
+  const [shortenerApiKey, setShortenerApiKey] = useState('');
   const [cleanWords, setCleanWords] = useState('');
   const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
   const [premiumChannelEnabled, setPremiumChannelEnabled] = useState(false);
@@ -47,6 +50,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setLogChannelId(cfg.log_channel_id ? String(cfg.log_channel_id) : '');
       setDigestChatId(cfg.digest_chat_id ? String(cfg.digest_chat_id) : '');
       setDigestEnabled(Boolean(cfg.digest_enabled));
+      setShortenerEnabled(Boolean(cfg.shortener_enabled));
+      setShortenerUrl(cfg.shortener_url || '');
+      setShortenerApiKey(cfg.shortener_api_key || '');
       setCleanWords(cfg.clean_words || '');
       setHiddenCategories(cfg.hidden_categories || []);
       setPremiumChannelEnabled(Boolean(cfg.premium_channel_enabled));
@@ -89,6 +95,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       log_channel_id: logChannelId.trim() ? Number(logChannelId.trim()) : null,
       digest_chat_id: digestChatId.trim() ? Number(digestChatId.trim()) : null,
       digest_enabled: digestEnabled,
+      shortener_enabled: shortenerEnabled,
+      shortener_url: shortenerUrl,
+      shortener_api_key: shortenerApiKey,
       clean_words: cleanWords,
       hidden_categories: hiddenCategories,
       premium_channel_enabled: premiumChannelEnabled,
@@ -281,6 +290,30 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
         {digestStatus && (
           <p className="text-[11px] text-slate-400">{digestStatus}</p>
         )}
+      </div>
+      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <label className="flex items-center gap-2 text-xs font-medium text-slate-300">
+          <input
+            type="checkbox"
+            checked={shortenerEnabled}
+            onChange={(e) => setShortenerEnabled(e.target.checked)}
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          Enable Link Shortener on &quot;Get Full Season&quot; (Free users only — Premium skips)
+        </label>
+        <input
+          value={shortenerUrl}
+          onChange={(e) => setShortenerUrl(e.target.value)}
+          placeholder="Shortener API URL (e.g. https://gplinks.co/api)"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+        <input
+          type="password"
+          value={shortenerApiKey}
+          onChange={(e) => setShortenerApiKey(e.target.value)}
+          placeholder="Shortener API Key"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
       </div>
       <div>
         <label className="mb-1 block text-xs font-medium text-slate-400">

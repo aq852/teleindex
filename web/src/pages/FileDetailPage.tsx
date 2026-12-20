@@ -61,6 +61,15 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
     fetchPublicConfig().then(setConfig).catch(() => {});
   }, []);
 
+  const extraWords = useMemo(
+    () =>
+      (config.clean_words || '')
+        .split(',')
+        .map((w) => w.trim())
+        .filter(Boolean),
+    [config.clean_words]
+  );
+
   useEffect(() => {
     setQualityTab('all');
     setSeasonTab('all');
@@ -77,7 +86,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
     fetchFileById(shortId, vipUserId)
       .then(async (item: FileItem) => {
         if (!active) return;
-        const parsed = parseFileTitle(item.file_name, item.caption);
+        const parsed = parseFileTitle(item.file_name, item.caption, extraWords);
         try {
           const res = await fetchFiles({
             page: 1,
@@ -86,7 +95,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
             category: item.category,
             userId: vipUserId,
           });
-          const grouped = groupFilesByTitle(res.items);
+          const grouped = groupFilesByTitle(res.items, extraWords);
           const matched = grouped.find((g) =>
             g.variants.some((v) => v.short_id === shortId)
           );
@@ -165,6 +174,22 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
     }
     return list;
   }, [group, qualityTab, seasonTab]);
+
+  const episodeGroups = useMemo(() => {
+    if (!group?.isSeries) return null;
+    const map = new Map<string, { label: string; items: FileItem[] }>();
+    for (const v of filteredVariants) {
+      const p = parseFileTitle(v.file_name, v.caption, extraWords);
+      const label = p.tag || v.file_name;
+      const existing = map.get(label);
+      if (existing) {
+        existing.items.push(v);
+      } else {
+        map.set(label, { label, items: [v] });
+      }
+    }
+    return Array.from(map.values());
+  }, [group?.isSeries, filteredVariants, extraWords]);
 
   const seasonAnchor = useMemo(() => {
     if (!group || !group.isSeries || seasonTab === 'all') return null;
@@ -450,6 +475,96 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
             </div>
           )}
 
+          {episodeGroups ? (
+            <div className="space-y-2.5">
+              {episodeGroups.map((ep) => (
+                <div
+                  key={ep.label}
+                  className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-zinc-800 dark:bg-zinc-950/70"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-400">
+                        {ep.label}
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                        {ep.items.length} quality option(s)
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {ep.items.map((v) => {
+                      const p = parseFileTitle(v.file_name, v.caption, extraWords);
+                      const qLabel = p.quality || 'File';
+                      return (
+                        <div
+                          key={v.short_id}
+                          className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-zinc-800 dark:bg-zinc-900"
+                        >
+                          <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            {qLabel}
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-300">
+                            {formatBytes(v.file_size)}
+                          </span>
+                          {v.category !== 'direct_link' && v.bot_link && (
+                            <a
+                              href={v.bot_link}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded bg-rose-600/15 px-2 py-0.5 text-[11px] font-semibold text-rose-400 hover:bg-rose-600/25"
+                            >
+                              <Send className="h-3 w-3" />
+                              Bot
+                            </a>
+                          )}
+                          {(v.category === 'video' || v.category === 'adult') &&
+                            v.file_size > 0 &&
+                            v.file_size <= (config.max_stream_mb ?? 20) * 1024 * 1024 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPreviewShortId((cur) =>
+                                    cur === v.short_id ? null : v.short_id
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-400 hover:bg-sky-500/25"
+                              >
+                                <Play className="h-3 w-3" />
+                                Play
+                              </button>
+                            )}
+                          {v.category !== 'direct_link' &&
+                            v.file_size > 0 &&
+                            v.file_size <= (config.max_direct_mb ?? 50) * 1024 * 1024 && (
+                              <a
+                                href={getDirectDownloadUrl(v.short_id)}
+                                className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-400 hover:bg-emerald-500/25"
+                              >
+                                <Download className="h-3 w-3" />
+                                DL
+                              </a>
+                            )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {ep.items.some((v) => v.short_id === previewShortId) && previewShortId && (
+                    <div className="overflow-hidden rounded-xl border border-zinc-800 bg-black">
+                      <video
+                        src={getStreamUrl(previewShortId)}
+                        controls
+                        autoPlay
+                        playsInline
+                        preload="metadata"
+                        className="max-h-96 w-full"
+                      />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
           <div className="space-y-3">
             {filteredVariants.map((v) => {
               const parsed = parseFileTitle(v.file_name, v.caption);
@@ -566,6 +681,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
               );
             })}
           </div>
+          )}
         </section>
 
         {suggestions.length > 0 && (

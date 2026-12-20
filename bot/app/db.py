@@ -40,6 +40,7 @@ class Database:
         self.pending_deletes = db["pending_deletes"]
         self.bot_users = db["bot_users"]
         self.premium_users = db["premium_users"]
+        self.season_tokens = db["season_tokens"]
 
     async def ensure_indexes(self) -> None:
         for col in self.file_collections:
@@ -556,6 +557,9 @@ class Database:
                     "digest_chat_id": None,
                     "digest_enabled": False,
                     "last_digest_at": None,
+                    "shortener_enabled": False,
+                    "shortener_url": "",
+                    "shortener_api_key": "",
                     "clean_words": "",
                     "hidden_categories": [],
                 }
@@ -578,6 +582,9 @@ class Database:
         doc.setdefault("digest_chat_id", None)
         doc.setdefault("digest_enabled", False)
         doc.setdefault("last_digest_at", None)
+        doc.setdefault("shortener_enabled", False)
+        doc.setdefault("shortener_url", "")
+        doc.setdefault("shortener_api_key", "")
         doc.setdefault("clean_words", "")
         doc.setdefault("hidden_categories", [])
         return doc
@@ -588,6 +595,42 @@ class Database:
         if clean:
             await self.settings.update_one({"_id": "global"}, {"$set": clean})
         return await self.get_global_settings()
+
+    async def create_season_token(
+        self, user_id: int, short_id: str, season_num: int, ttl_minutes: int = 30
+    ) -> str:
+        token = secrets.token_urlsafe(8).replace("-", "x").replace("_", "y")
+        now = datetime.now(timezone.utc)
+        await self.season_tokens.insert_one(
+            {
+                "token": token,
+                "user_id": user_id,
+                "short_id": short_id,
+                "season_num": season_num,
+                "used": False,
+                "created_at": now,
+                "expires_at": now + timedelta(minutes=ttl_minutes),
+            }
+        )
+        return token
+
+    async def consume_season_token(
+        self, token: str, user_id: int
+    ) -> dict[str, Any] | None:
+        now = datetime.now(timezone.utc)
+        doc = await self.season_tokens.find_one_and_update(
+            {
+                "token": token,
+                "user_id": user_id,
+                "used": False,
+                "expires_at": {"$gt": now},
+            },
+            {"$set": {"used": True}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if doc:
+            doc.pop("_id", None)
+        return doc
 
     async def create_job(self, doc: dict[str, Any]) -> dict[str, Any]:
         now = datetime.now(timezone.utc)

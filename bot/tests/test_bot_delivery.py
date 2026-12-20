@@ -400,3 +400,95 @@ async def test_season_delivery_in_order():
     tg = FakeClient()
     await handle_season_delivery(tg, db, user_id=99, reply_target=99, short_id=sid_e2, season_num=1)
     assert [c[2] for c in tg.copied] == [201, 202]
+
+
+@pytest.mark.asyncio
+async def test_dead_file_autohide_and_season_pagination_and_shortener(monkeypatch):
+    from app import bot_handlers
+    from app.bot_handlers import handle_file_delivery, handle_season_delivery
+
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_polish_test"])
+    await db.ensure_indexes()
+
+    # 1. Dead file auto-hide on MESSAGE_ID_INVALID
+    dead_sid, _ = await db.upsert_file(
+        {
+            "chat_id": -100777,
+            "message_id": 999,
+            "file_id": "dead_f",
+            "file_unique_id": "dead_u",
+            "file_name": "Deleted.Movie.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    class DeadFakeClient(FakeClient):
+        async def copy_message(self, **kwargs):
+            raise RuntimeError("400 MESSAGE_ID_INVALID")
+
+    dead_tg = DeadFakeClient()
+    await handle_file_delivery(dead_tg, db, user_id=55, reply_target=55, short_id=dead_sid)
+    assert await db.get_file(dead_sid, include_hidden=False) is None
+
+    # 2. Season > 15 episodes pagination + shortener token flow
+    first_sid = ""
+    for ep in range(1, 18):
+        sid, _ = await db.upsert_file(
+            {
+                "chat_id": -100888,
+                "message_id": 100 + ep,
+                "file_id": f"f_{ep}",
+                "file_unique_id": f"u_{ep}",
+                "file_name": f"Show.Name.S01E{ep:02d}.720p.mkv",
+                "file_size": 1000,
+                "category": "video",
+                "message_date": datetime.now(timezone.utc),
+            }
+        )
+        if ep == 1:
+            first_sid = sid
+
+    await db.update_global_settings(
+        {
+            "shortener_enabled": True,
+            "shortener_url": "https://short.test/api",
+            "shortener_api_key": "apikey",
+        }
+    )
+
+    async def fake_shorten(api_url, api_key, target_url):
+        return f"https://short.test/go?t={target_url}"
+
+    monkeypatch.setattr(bot_handlers, "_shorten_url", fake_shorten)
+
+    class BotFakeClient(FakeClient):
+        async def get_me(self):
+            return SimpleNamespace(username="teleindex_test_bot")
+
+    tg_short = BotFakeClient()
+    await handle_season_delivery(tg_short, db, user_id=77, reply_target=77, short_id=first_sid, season_num=1)
+    assert len(tg_short.copied) == 0
+    unlock_url = tg_short.sent_messages[0][2].inline_keyboard[0][0].url
+    assert "sverify_" in unlock_url
+    token = unlock_url.split("sverify_", 1)[1]
+
+    tok_doc = await db.consume_season_token(token, user_id=77)
+    assert tok_doc is not None
+    assert await db.consume_season_token(token, user_id=77) is None  # one-time use
+
+    tg_batch = BotFakeClient()
+    await handle_season_delivery(
+        tg_batch,
+        db,
+        user_id=77,
+        reply_target=77,
+        short_id=tok_doc["short_id"],
+        season_num=tok_doc["season_num"],
+        offset=0,
+        skip_shortener=True,
+    )
+    assert len(tg_batch.copied) == 15
+    assert "season_more_" in tg_batch.sent_messages[-1][2].inline_keyboard[0][0].callback_data

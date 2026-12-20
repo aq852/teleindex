@@ -63,9 +63,21 @@ export function FileCard({
         className="group flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 transition hover:border-sky-500/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-sky-500/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4 cursor-pointer"
       >
         <div className="flex min-w-0 items-center gap-3.5">
-          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${meta.color}`}>
-            <Icon className="h-5 w-5" />
-          </div>
+          {group.posterUrl ? (
+            <div className="relative h-12 w-9 shrink-0 overflow-hidden rounded-lg bg-zinc-950">
+              <img
+                src={group.posterUrl}
+                alt={group.cleanTitle}
+                loading="lazy"
+                decoding="async"
+                className={`h-full w-full object-cover ${isBlurred ? 'scale-110 blur-sm' : ''}`}
+              />
+            </div>
+          ) : (
+            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${meta.color}`}>
+              <Icon className="h-5 w-5" />
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <h3 className="truncate text-sm font-semibold text-slate-900 group-hover:text-sky-500 dark:text-slate-100">
               {group.cleanTitle}
