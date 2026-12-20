@@ -1,5 +1,7 @@
 import asyncio
 import hmac
+import logging
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -14,11 +16,38 @@ from app.extractor import build_channel_link
 from app.models import (
     BackfillIn,
     ChannelIn,
+    ChannelUpdateIn,
     FileUpdateIn,
     PremiumUserIn,
     SettingsUpdateIn,
 )
 from app.tmdb import fetch_tmdb_metadata
+
+
+class MemoryLogHandler(logging.Handler):
+    """Ring-buffer logging handler exposed via /api/admin/logs."""
+
+    def __init__(self, maxlen: int = 200) -> None:
+        super().__init__()
+        self.records_buf: deque[str] = deque(maxlen=maxlen)
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            self.records_buf.append(self.format(record))
+        except Exception:
+            pass
+
+
+_LOG_BUFFER = MemoryLogHandler(maxlen=200)
+_LOG_BUFFER.setFormatter(
+    logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+)
+
+
+def install_log_buffer() -> None:
+    root = logging.getLogger()
+    if _LOG_BUFFER not in root.handlers:
+        root.addHandler(_LOG_BUFFER)
 
 
 def _enrich_file(
@@ -208,6 +237,15 @@ def create_api_app(
     async def admin_add_channel(payload: ChannelIn) -> dict[str, Any]:
         return await db.upsert_channel(payload.model_dump())
 
+    @app.patch("/api/admin/channels/{chat_id}", dependencies=[Depends(require_admin)])
+    async def admin_update_channel(
+        chat_id: int, payload: ChannelUpdateIn
+    ) -> dict[str, Any]:
+        updated = await db.update_channel(chat_id, payload.model_dump())
+        if not updated:
+            raise HTTPException(status_code=404, detail="Channel not found")
+        return updated
+
     @app.delete("/api/admin/channels/{chat_id}", dependencies=[Depends(require_admin)])
     async def admin_delete_channel(chat_id: int) -> dict[str, bool]:
         deleted = await db.delete_channel(chat_id)
@@ -291,6 +329,22 @@ def create_api_app(
 
         asyncio.create_task(_run_sync())
         return {"started": True}
+
+    @app.get("/api/admin/logs", dependencies=[Depends(require_admin)])
+    async def admin_get_logs() -> dict[str, list[str]]:
+        return {"lines": list(_LOG_BUFFER.records_buf)}
+
+    @app.get("/api/admin/overview", dependencies=[Depends(require_admin)])
+    async def admin_get_overview() -> dict[str, Any]:
+        stats = await db.get_stats()
+        return {
+            "total_files": stats["total_files"],
+            "total_size": stats["total_size"],
+            "bot_users": await db.count_bot_users(),
+            "premium_users": len(await db.list_premium_users()),
+            "pending_deletes": await db.count_pending_deletes(),
+            "bot_username": bot_username,
+        }
 
     @app.delete("/api/admin/files", dependencies=[Depends(require_admin)])
     async def admin_bulk_delete_files(

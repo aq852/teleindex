@@ -6,7 +6,7 @@ import uvicorn
 from hydrogram import Client
 from motor.motor_asyncio import AsyncIOMotorClient
 
-from app.api import create_api_app
+from app.api import create_api_app, install_log_buffer
 from app.auto_delete import auto_delete_loop
 from app.backfill import BackfillManager
 from app.bot_handlers import register_handlers
@@ -21,6 +21,7 @@ logger = logging.getLogger("teleindex")
 
 
 async def run() -> None:
+    install_log_buffer()
     settings = get_settings()
     mongo = AsyncIOMotorClient(settings.MONGO_URI, tz_aware=True)
     db = Database(mongo[settings.MONGO_DB])

@@ -16,6 +16,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [webUrl, setWebUrl] = useState('');
   const [requestGroupUrl, setRequestGroupUrl] = useState('https://t.me/aksearch');
   const [tmdbApiKey, setTmdbApiKey] = useState('');
+  const [logChannelId, setLogChannelId] = useState('');
   const [premiumChannelEnabled, setPremiumChannelEnabled] = useState(false);
   const [premiumUrl, setPremiumUrl] = useState('');
   const [saved, setSaved] = useState(false);
@@ -35,6 +36,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setWebUrl(cfg.web_url || '');
       setRequestGroupUrl(cfg.request_group_url || 'https://t.me/aksearch');
       setTmdbApiKey(cfg.tmdb_api_key || '');
+      setLogChannelId(cfg.log_channel_id ? String(cfg.log_channel_id) : '');
       setPremiumChannelEnabled(Boolean(cfg.premium_channel_enabled));
       setPremiumUrl(cfg.premium_url || '');
     });
@@ -71,6 +73,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       web_url: webUrl,
       request_group_url: requestGroupUrl,
       tmdb_api_key: tmdbApiKey,
+      log_channel_id: logChannelId.trim() ? Number(logChannelId.trim()) : null,
       premium_channel_enabled: premiumChannelEnabled,
       premium_url: premiumUrl,
     });
@@ -211,6 +214,17 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           value={requestGroupUrl}
           onChange={(e) => setRequestGroupUrl(e.target.value)}
           placeholder="https://t.me/aksearch"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-xs font-medium text-slate-400">
+          Telegram Log Channel ID (optional — bot sends VIP/event logs here)
+        </label>
+        <input
+          value={logChannelId}
+          onChange={(e) => setLogChannelId(e.target.value)}
+          placeholder="-1001234567890"
           className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
         />
       </div>

@@ -101,6 +101,26 @@ export function adminDeleteChannel(
   });
 }
 
+export function adminUpdateChannel(
+  adminKey: string,
+  chatId: number,
+  payload: {
+    title?: string;
+    username?: string | null;
+    invite_link?: string | null;
+    role?: 'index_source' | 'force_join' | 'both';
+    is_adult?: boolean;
+    show_channel_link?: boolean;
+    show_on_homepage?: boolean;
+  }
+): Promise<ChannelItem> {
+  return request(`/api/admin/channels/${chatId}`, {
+    method: 'PATCH',
+    headers: adminHeaders(adminKey),
+    body: JSON.stringify(payload),
+  });
+}
+
 export function adminStartBackfill(
   adminKey: string,
   payload: { chat_id: number; end_msg_id: number; start_msg_id?: number }
@@ -143,6 +163,7 @@ export function adminUpdateSettings(
     premium_channel_enabled?: boolean;
     premium_url?: string;
     tmdb_api_key?: string;
+    log_channel_id?: number | null;
   }
 ): Promise<PublicConfig> {
   return request('/api/admin/settings', {
@@ -238,4 +259,19 @@ export function adminGetTmdbSyncStatus(
   adminKey: string
 ): Promise<{ running: boolean; updated: number; checked: number }> {
   return request('/api/admin/tmdb-sync', { headers: adminHeaders(adminKey) });
+}
+
+export function adminGetLogs(adminKey: string): Promise<{ lines: string[] }> {
+  return request('/api/admin/logs', { headers: adminHeaders(adminKey) });
+}
+
+export function adminGetOverview(adminKey: string): Promise<{
+  total_files: number;
+  total_size: number;
+  bot_users: number;
+  premium_users: number;
+  pending_deletes: number;
+  bot_username: string;
+}> {
+  return request('/api/admin/overview', { headers: adminHeaders(adminKey) });
 }

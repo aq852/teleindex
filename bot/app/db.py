@@ -228,6 +228,14 @@ class Database:
         res = await self.channels.delete_one({"chat_id": chat_id})
         return res.deleted_count > 0
 
+    async def update_channel(
+        self, chat_id: int, updates: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        clean = {k: v for k, v in updates.items() if v is not None}
+        if clean:
+            await self.channels.update_one({"chat_id": chat_id}, {"$set": clean})
+        return await self.channels.find_one({"chat_id": chat_id}, {"_id": 0})
+
     async def get_trending_files(
         self, limit: int = 12, exclude_chat_ids: list[int] | None = None
     ) -> list[dict[str, Any]]:
@@ -268,6 +276,9 @@ class Database:
 
     async def count_bot_users(self) -> int:
         return await self.bot_users.count_documents({})
+
+    async def count_pending_deletes(self) -> int:
+        return await self.pending_deletes.count_documents({})
 
     async def add_premium_user(
         self, user_id: int, days: int, note: str = ""
@@ -346,6 +357,7 @@ class Database:
                     "premium_channel_enabled": False,
                     "premium_url": "",
                     "tmdb_api_key": "",
+                    "log_channel_id": None,
                 }
             },
             upsert=True,
@@ -362,6 +374,7 @@ class Database:
         doc.setdefault("premium_channel_enabled", False)
         doc.setdefault("premium_url", "")
         doc.setdefault("tmdb_api_key", "")
+        doc.setdefault("log_channel_id", None)
         return doc
 
     async def update_global_settings(self, updates: dict[str, Any]) -> dict[str, Any]:

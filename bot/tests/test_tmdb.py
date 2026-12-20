@@ -7,6 +7,8 @@ def test_extract_tmdb_query():
     assert extract_tmdb_query("Oggarane.2014.1080p.AMZN.WEB-DL.mkv") == ("Oggarane", 2014)
     assert extract_tmdb_query("Mutiny (2026) 720p 10bit BluRay HEVC.mkv") == ("Mutiny", 2026)
     assert extract_tmdb_query("The Rookie S01 COMPLETE 720p AMZN.zip") == ("The Rookie", None)
+    assert extract_tmdb_query("@The 4x Team The Suicide Squad 2021 1080p.mkv") == ("The Suicide Squad", 2021)
+    assert extract_tmdb_query("@The 4x Team Ms Marvel S01 E06 720p.mkv") == ("Ms Marvel", None)
 
 
 @pytest.mark.asyncio

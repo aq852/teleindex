@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Trash2, Plus } from 'lucide-react';
-import { adminAddChannel, adminDeleteChannel, adminListChannels } from '../../api/client';
+import {
+  adminAddChannel,
+  adminDeleteChannel,
+  adminListChannels,
+  adminUpdateChannel,
+} from '../../api/client';
 import type { ChannelItem } from '../../types';
 
 export function ChannelsTab({ adminKey }: { adminKey: string }) {
@@ -143,7 +148,7 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
         {channels.map((ch) => (
           <div
             key={ch.chat_id}
-            className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-3"
+            className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
           >
             <div>
               <p className="text-sm font-semibold text-slate-100">
@@ -153,28 +158,75 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
                     18+
                   </span>
                 )}
-                {ch.show_channel_link === false && (
-                  <span className="ml-2 rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300">
-                    No Channel Link
-                  </span>
-                )}
-                {ch.show_on_homepage === false && (
-                  <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
-                    Search Only
-                  </span>
-                )}
               </p>
               <p className="text-xs text-slate-400">
-                ID: {ch.chat_id} • Role: <span className="text-sky-400">{ch.role}</span>
+                ID: {ch.chat_id}
                 {ch.username ? ` • @${ch.username}` : ''}
               </p>
             </div>
-            <button
-              onClick={() => handleDelete(ch.chat_id)}
-              className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-rose-400"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={ch.role}
+                onChange={(e) =>
+                  adminUpdateChannel(adminKey, ch.chat_id, {
+                    role: e.target.value as 'index_source' | 'force_join' | 'both',
+                  }).then(load)
+                }
+                className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-200 outline-none"
+              >
+                <option value="both">Index + Force Join</option>
+                <option value="index_source">Index Only</option>
+                <option value="force_join">Force Join Only</option>
+              </select>
+              <button
+                onClick={() =>
+                  adminUpdateChannel(adminKey, ch.chat_id, {
+                    is_adult: !ch.is_adult,
+                  }).then(load)
+                }
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
+                  ch.is_adult
+                    ? 'border-rose-500/40 bg-rose-500/20 text-rose-300'
+                    : 'border-slate-700 text-slate-400'
+                }`}
+              >
+                18+
+              </button>
+              <button
+                onClick={() =>
+                  adminUpdateChannel(adminKey, ch.chat_id, {
+                    show_channel_link: ch.show_channel_link === false,
+                  }).then(load)
+                }
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
+                  ch.show_channel_link !== false
+                    ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                    : 'border-slate-700 text-slate-500'
+                }`}
+              >
+                Channel Link
+              </button>
+              <button
+                onClick={() =>
+                  adminUpdateChannel(adminKey, ch.chat_id, {
+                    show_on_homepage: ch.show_on_homepage === false,
+                  }).then(load)
+                }
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
+                  ch.show_on_homepage !== false
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                    : 'border-slate-700 text-amber-400'
+                }`}
+              >
+                {ch.show_on_homepage !== false ? 'Homepage: ON' : 'Search Only'}
+              </button>
+              <button
+                onClick={() => handleDelete(ch.chat_id)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-rose-400"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         ))}
         {channels.length === 0 && (

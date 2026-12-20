@@ -58,6 +58,7 @@ export interface PublicConfig {
   premium_url?: string;
   has_tmdb_key?: boolean;
   tmdb_api_key?: string;
+  log_channel_id?: number | null;
 }
 
 export interface StatsResponse {

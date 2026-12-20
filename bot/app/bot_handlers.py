@@ -176,6 +176,16 @@ async def handle_request_group_message(
     return True
 
 
+async def _send_log(client: Any, db: Database, text: str) -> None:
+    try:
+        gs = await db.get_global_settings()
+        log_chat = gs.get("log_channel_id")
+        if log_chat:
+            await client.send_message(int(log_chat), text)
+    except Exception:
+        pass
+
+
 def register_handlers(
     app: Any, db: Database, settings: Settings, backfill_manager: Any
 ) -> None:
@@ -317,6 +327,7 @@ def register_handlers(
         doc = await db.add_premium_user(uid, days)
         exp = doc["expires_at"].strftime("%Y-%m-%d %H:%M UTC")
         await message.reply_text(f"Added Premium for `{uid}` ({days} days). Expires: `{exp}`")
+        await _send_log(client, db, f"Premium added: `{uid}` for `{days}` days (expires `{exp}`).")
 
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:

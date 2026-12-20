@@ -53,6 +53,16 @@ class ChannelIn(BaseModel):
         return self
 
 
+class ChannelUpdateIn(BaseModel):
+    title: str | None = None
+    username: str | None = None
+    invite_link: str | None = None
+    role: ChannelRole | None = None
+    is_adult: bool | None = None
+    show_channel_link: bool | None = None
+    show_on_homepage: bool | None = None
+
+
 class BackfillIn(BaseModel):
     chat_id: int
     end_msg_id: int = Field(gt=0)
@@ -76,6 +86,7 @@ class SettingsUpdateIn(BaseModel):
     premium_channel_enabled: bool | None = None
     premium_url: str | None = Field(default=None, max_length=300)
     tmdb_api_key: str | None = Field(default=None, max_length=120)
+    log_channel_id: int | None = None
 
 
 class FileUpdateIn(BaseModel):
