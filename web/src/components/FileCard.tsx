@@ -206,13 +206,6 @@ export function FileCard({
           )}
         </div>
       </div>
-
-      <div className="flex items-center justify-between border-t border-slate-100 px-3 py-2 text-[11px] text-slate-500 dark:border-zinc-800/80 dark:text-zinc-400">
-        <span className="font-medium text-slate-700 dark:text-zinc-300">
-          {isMulti ? `${group.variants.length} versions` : formatBytes(file.file_size)}
-        </span>
-        <span>{formatRelativeDate(group.latestDate)}</span>
-      </div>
     </div>
   );
 }

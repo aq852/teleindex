@@ -136,30 +136,13 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
         <label className="mb-1 block text-xs font-medium text-slate-400">
           TMDB API Key (optional — auto-fetches movie posters &amp; ratings)
         </label>
-        <div className="flex gap-2">
-          <input
-            type="password"
-            value={tmdbApiKey}
-            onChange={(e) => setTmdbApiKey(e.target.value)}
-            placeholder="Paste your TMDB v3 API Key"
-            className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
-          />
-          <button
-            type="button"
-            onClick={handleSyncTmdb}
-            disabled={syncStatus?.running}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-sky-400 hover:bg-slate-800 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncStatus?.running ? 'animate-spin' : ''}`} />
-            {syncStatus?.running ? 'Syncing...' : 'Sync Old Files'}
-          </button>
-        </div>
-        {syncStatus && (syncStatus.running || syncStatus.checked > 0) && (
-          <p className="mt-1 text-[11px] text-slate-400">
-            {syncStatus.running ? 'Syncing posters... ' : 'Last sync: '}
-            Checked {syncStatus.checked} • Updated {syncStatus.updated}
-          </p>
-        )}
+        <input
+          type="password"
+          value={tmdbApiKey}
+          onChange={(e) => setTmdbApiKey(e.target.value)}
+          placeholder="Paste your TMDB v3 API Key"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
       </div>
 
       <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
@@ -242,7 +225,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
         />
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 pt-1">
         <button
           type="submit"
           className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500"
@@ -250,8 +233,23 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           <Save className="h-4 w-4" />
           Save Settings
         </button>
+        <button
+          type="button"
+          onClick={handleSyncTmdb}
+          disabled={syncStatus?.running}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-sky-400 hover:bg-slate-800 disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${syncStatus?.running ? 'animate-spin' : ''}`} />
+          {syncStatus?.running ? 'Syncing Posters...' : 'Sync Posters & Clean Words'}
+        </button>
         {saved && <span className="text-xs text-emerald-400">Saved!</span>}
       </div>
+      {syncStatus && (syncStatus.running || syncStatus.checked > 0) && (
+        <p className="text-[11px] text-slate-400">
+          {syncStatus.running ? 'Syncing posters... ' : 'Last sync: '}
+          Checked {syncStatus.checked} • Updated {syncStatus.updated}
+        </p>
+      )}
     </form>
   );
 }

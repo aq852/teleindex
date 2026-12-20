@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 _YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
 _SEASON_RE = re.compile(r"\bS\d{1,2}(?:\s*E\d{1,3})?\b", re.I)
 _CUT_RE = re.compile(
-    r"\b(2160p|4k|1080p|720p|480p|360p|web-?dl|webrip|bluray|bdrip|hdrip|dvdrip|hdtv|amzn|nf|jhs|ds4k|hevc|x265|x264|h\.?265|h\.?264|av1|10bit|8bit|complete|combined|hindi|english|tamil|telugu|malayalam|kannada|dual\s*audio|multi\s*audio)\b",
+    r"\b(2160p|4k|1080p|720p|540p|480p|360p|web-?dl|webrip|bluray|bdrip|hdrip|dvdrip|hdtv|amzn|nf|jhs|ds4k|hevc|x265|x264|h\.?265|h\.?264|av1|10bit|8bit|complete|combined|hindi|english|tamil|telugu|malayalam|kannada|dual\s*audio|multi\s*audio)\b",
     re.I,
 )
 _PROMO_PREFIX_RE = re.compile(
@@ -23,6 +23,10 @@ _BRACKET_PROMO_RE = re.compile(
 _MENTION_RE = re.compile(r"@[A-Za-z0-9_]{2,}")
 
 _TMDB_CACHE: dict[tuple[str, int | None], dict[str, Any] | None] = {}
+
+
+def clear_tmdb_cache() -> None:
+    _TMDB_CACHE.clear()
 
 
 def clean_release_title(

@@ -21,7 +21,7 @@ export interface GroupedFileItem {
   variants: FileItem[];
 }
 
-const QUALITY_RE = /\b(2160p|4k|1080p|720p|480p|360p)\b/i;
+const QUALITY_RE = /\b(2160p|4k|1080p|720p|540p|480p|360p)\b/i;
 const SEASON_EP_RE = /\b(S\d{1,2})\s*E\d{1,3}\b/i;
 const PART_RE = /\b(part\s*\d+|cd\s*\d+|disc\s*\d+)\b/i;
 const PROMO_PREFIX_RE =
@@ -30,7 +30,7 @@ const BRACKET_PROMO_RE =
   /(?:\[[^\]]*(?:@|t\.me|http|join|team|hub|world|club|movies?)[^\]]*\]|\([^)]*(?:@|t\.me|http|join)[^)]*\)|【[^】]*】)/gi;
 const MENTION_RE = /@[A-Za-z0-9_]{2,}/g;
 const CUT_TOKENS_RE =
-  /\b(2160p|4k|1080p|720p|480p|360p|web-?dl|webrip|bluray|bdrip|hdrip|dvdrip|hdtv|amzn|nf|jhs|ds4k|hevc|x265|x264|h\.?265|h\.?264|av1|10bit|8bit|ddp?5\.?1|ddp?2\.?0|aac\d*\.?\d*|esub|multi|dual|hindi|english|tamil|telugu|malayalam|kannada)\b/i;
+  /\b(2160p|4k|1080p|720p|540p|480p|360p|web-?dl|webrip|bluray|bdrip|hdrip|dvdrip|hdtv|amzn|nf|jhs|ds4k|hevc|x265|x264|h\.?265|h\.?264|av1|10bit|8bit|ddp?5\.?1|ddp?2\.?0|aac\d*\.?\d*|esub|multi|dual|hindi|english|tamil|telugu|malayalam|kannada)\b/i;
 
 export function parseFileTitle(
   fileName: string,

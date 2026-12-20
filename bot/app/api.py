@@ -21,7 +21,7 @@ from app.models import (
     PremiumUserIn,
     SettingsUpdateIn,
 )
-from app.tmdb import fetch_tmdb_metadata
+from app.tmdb import clear_tmdb_cache, fetch_tmdb_metadata
 
 
 class MemoryLogHandler(logging.Handler):
@@ -301,7 +301,7 @@ def create_api_app(
         return sync_state
 
     @app.post("/api/admin/tmdb-sync", dependencies=[Depends(require_admin)])
-    async def admin_start_tmdb_sync() -> dict[str, Any]:
+    async def admin_start_tmdb_sync(force: bool = Query(default=False)) -> dict[str, Any]:
         gs = await db.get_global_settings()
         tmdb_key = (gs.get("tmdb_api_key") or settings.TMDB_API_KEY or "").strip()
         if not tmdb_key:
@@ -309,19 +309,22 @@ def create_api_app(
         if sync_state["running"]:
             return {"started": False, **sync_state}
 
+        clear_tmdb_cache()
+
         async def _run_sync() -> None:
             sync_state["running"] = True
             sync_state["updated"] = 0
             sync_state["checked"] = 0
             try:
+                extra_words = [
+                    w.strip() for w in (gs.get("clean_words") or "").split(",") if w.strip()
+                ]
+                query_filter: dict[str, Any] = {"category": {"$ne": "adult"}}
+                if not force:
+                    query_filter["poster_url"] = {"$in": [None, ""]}
+
                 for col in db.file_collections:
-                    cursor = col.find(
-                        {"poster_url": {"$in": [None, ""]}, "category": {"$ne": "adult"}},
-                        {"short_id": 1, "file_name": 1},
-                    )
-                    extra_words = [
-                        w.strip() for w in (gs.get("clean_words") or "").split(",") if w.strip()
-                    ]
+                    cursor = col.find(query_filter, {"short_id": 1, "file_name": 1})
                     async for doc in cursor:
                         sync_state["checked"] += 1
                         meta = await fetch_tmdb_metadata(
