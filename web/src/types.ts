@@ -1,0 +1,63 @@
+export type FileCategory =
+  | 'video'
+  | 'document'
+  | 'archive'
+  | 'audio'
+  | 'image'
+  | 'app'
+  | 'other';
+
+export interface FileItem {
+  short_id: string;
+  chat_id: number;
+  message_id: number;
+  channel_title?: string | null;
+  channel_username?: string | null;
+  file_name: string;
+  file_size: number;
+  mime_type?: string | null;
+  category: FileCategory;
+  caption?: string | null;
+  message_date: string;
+  indexed_at: string;
+  hidden: boolean;
+  clicks: number;
+  bot_link: string;
+  channel_link: string;
+}
+
+export interface PublicConfig {
+  site_title: string;
+  site_subtitle: string;
+  auto_delete_seconds: number;
+  bot_username: string;
+}
+
+export interface StatsResponse {
+  total_files: number;
+  total_size: number;
+  categories: Record<string, number>;
+}
+
+export interface ChannelItem {
+  chat_id: number;
+  title: string;
+  username?: string | null;
+  invite_link?: string | null;
+  role: 'index_source' | 'force_join' | 'both';
+  added_at: string;
+}
+
+export interface IndexJobItem {
+  job_id: string;
+  chat_id: number;
+  start_msg_id: number;
+  end_msg_id: number;
+  current_msg_id: number;
+  indexed_count: number;
+  skipped_count: number;
+  status: 'running' | 'completed' | 'cancelled' | 'failed';
+  started_at: string;
+  updated_at: string;
+  error?: string | null;
+}

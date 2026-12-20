@@ -1,0 +1,155 @@
+import type {
+  ChannelItem,
+  FileItem,
+  IndexJobItem,
+  PublicConfig,
+  StatsResponse,
+} from '../types';
+
+const API_BASE = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_URL || '').replace(/\/$/, '');
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, init);
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text || `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export function fetchPublicConfig(): Promise<PublicConfig> {
+  return request<PublicConfig>('/api/public-config');
+}
+
+export function fetchStats(): Promise<StatsResponse> {
+  return request<StatsResponse>('/api/stats');
+}
+
+export function fetchFiles(params: {
+  page?: number;
+  limit?: number;
+  q?: string;
+  category?: string;
+  sort?: 'newest' | 'oldest' | 'largest';
+}): Promise<{ items: FileItem[]; total: number; page: number; limit: number }> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.q?.trim()) qs.set('q', params.q.trim());
+  if (params.category && params.category !== 'all') qs.set('category', params.category);
+  if (params.sort) qs.set('sort', params.sort);
+  return request(`/api/files?${qs.toString()}`);
+}
+
+function adminHeaders(adminKey: string): HeadersInit {
+  return {
+    'Content-Type': 'application/json',
+    'X-Admin-Key': adminKey,
+  };
+}
+
+export function adminListChannels(adminKey: string): Promise<ChannelItem[]> {
+  return request('/api/admin/channels', { headers: adminHeaders(adminKey) });
+}
+
+export function adminAddChannel(
+  adminKey: string,
+  payload: {
+    chat_id: number;
+    title: string;
+    username?: string | null;
+    invite_link?: string | null;
+    role: 'index_source' | 'force_join' | 'both';
+  }
+): Promise<ChannelItem> {
+  return request('/api/admin/channels', {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function adminDeleteChannel(
+  adminKey: string,
+  chatId: number
+): Promise<{ deleted: boolean }> {
+  return request(`/api/admin/channels/${chatId}`, {
+    method: 'DELETE',
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminStartBackfill(
+  adminKey: string,
+  payload: { chat_id: number; end_msg_id: number; start_msg_id?: number }
+): Promise<{ job_id: string }> {
+  return request('/api/admin/backfill', {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function adminListJobs(adminKey: string): Promise<IndexJobItem[]> {
+  return request('/api/admin/jobs', { headers: adminHeaders(adminKey) });
+}
+
+export function adminCancelJob(
+  adminKey: string,
+  jobId: string
+): Promise<{ cancelled: boolean }> {
+  return request(`/api/admin/jobs/${jobId}/cancel`, {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminUpdateSettings(
+  adminKey: string,
+  payload: {
+    auto_delete_seconds?: number;
+    site_title?: string;
+    site_subtitle?: string;
+  }
+): Promise<PublicConfig> {
+  return request('/api/admin/settings', {
+    method: 'PATCH',
+    headers: adminHeaders(adminKey),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function adminListFiles(
+  adminKey: string,
+  params: { page?: number; limit?: number; q?: string }
+): Promise<{ items: FileItem[]; total: number; page: number; limit: number }> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.q?.trim()) qs.set('q', params.q.trim());
+  return request(`/api/admin/files?${qs.toString()}`, {
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminUpdateFile(
+  adminKey: string,
+  shortId: string,
+  payload: { hidden?: boolean; file_name?: string }
+): Promise<FileItem> {
+  return request(`/api/admin/files/${shortId}`, {
+    method: 'PATCH',
+    headers: adminHeaders(adminKey),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function adminDeleteFile(
+  adminKey: string,
+  shortId: string
+): Promise<{ deleted: boolean }> {
+  return request(`/api/admin/files/${shortId}`, {
+    method: 'DELETE',
+    headers: adminHeaders(adminKey),
+  });
+}

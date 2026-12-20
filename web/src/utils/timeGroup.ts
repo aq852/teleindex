@@ -1,0 +1,37 @@
+import type { FileItem } from '../types';
+
+export interface TimeGroup {
+  label: 'Today' | 'Yesterday' | 'This Week' | 'Older';
+  items: FileItem[];
+}
+
+export function groupFilesByTime(items: FileItem[]): TimeGroup[] {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfYesterday = startOfToday - 86400_000;
+  const startOfWeek = startOfToday - 6 * 86400_000;
+
+  const buckets: Record<TimeGroup['label'], FileItem[]> = {
+    Today: [],
+    Yesterday: [],
+    'This Week': [],
+    Older: [],
+  };
+
+  for (const item of items) {
+    const ts = new Date(item.message_date).getTime();
+    if (ts >= startOfToday) {
+      buckets.Today.push(item);
+    } else if (ts >= startOfYesterday) {
+      buckets.Yesterday.push(item);
+    } else if (ts >= startOfWeek) {
+      buckets['This Week'].push(item);
+    } else {
+      buckets.Older.push(item);
+    }
+  }
+
+  return (['Today', 'Yesterday', 'This Week', 'Older'] as const)
+    .filter((label) => buckets[label].length > 0)
+    .map((label) => ({ label, items: buckets[label] }));
+}
