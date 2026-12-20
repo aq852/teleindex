@@ -3,7 +3,8 @@ import secrets
 from datetime import datetime, timezone
 from typing import Any
 
-from pymongo import ASCENDING, DESCENDING
+from pymongo import ASCENDING, DESCENDING, ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 
 class Database:
@@ -74,8 +75,15 @@ class Database:
             "hidden": False,
             "clicks": 0,
         }
-        await self.files.insert_one(payload)
-        return short_id, True
+        try:
+            await self.files.insert_one(payload)
+            return short_id, True
+        except DuplicateKeyError:
+            existing = await self.files.find_one(
+                {"chat_id": doc["chat_id"], "message_id": doc["message_id"]},
+                {"short_id": 1},
+            )
+            return (existing["short_id"] if existing else short_id), False
 
     async def get_file(
         self, short_id: str, include_hidden: bool = False
@@ -183,15 +191,19 @@ class Database:
         return res.deleted_count > 0
 
     async def get_global_settings(self) -> dict[str, Any]:
-        doc = await self.settings.find_one({"_id": "global"})
-        if not doc:
-            doc = {
-                "_id": "global",
-                "auto_delete_seconds": 300,
-                "site_title": "TeleIndex",
-                "site_subtitle": "Fast, searchable Telegram file archive",
-            }
-            await self.settings.insert_one(doc)
+        doc = await self.settings.find_one_and_update(
+            {"_id": "global"},
+            {
+                "$setOnInsert": {
+                    "_id": "global",
+                    "auto_delete_seconds": 300,
+                    "site_title": "TeleIndex",
+                    "site_subtitle": "Fast, searchable Telegram file archive",
+                }
+            },
+            upsert=True,
+            return_document=ReturnDocument.AFTER,
+        )
         doc.pop("_id", None)
         return doc
 

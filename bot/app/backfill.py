@@ -47,17 +47,21 @@ class BackfillManager:
     async def _fetch_batch_with_retry(
         self, chat_id: int, ids: list[int]
     ) -> list[Any]:
+        retries = 0
         while True:
             try:
-                res = await self.client.get_messages(chat_id, ids)
+                res = await self.client.get_messages(chat_id, ids, replies=0)
                 return res if isinstance(res, list) else [res]
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 if "flood" in type(exc).__name__.lower() and hasattr(exc, "value"):
-                    wait_sec = int(getattr(exc, "value", 5))
-                    if wait_sec > 0:
-                        await asyncio.sleep(wait_sec + 1)
+                    retries += 1
+                    if retries > 5:
+                        raise
+                    raw_val = getattr(exc, "value", 5)
+                    wait_sec = int(raw_val) if str(raw_val).isdigit() else 5
+                    await asyncio.sleep(max(wait_sec, 1) + 1)
                     continue
                 raise
 

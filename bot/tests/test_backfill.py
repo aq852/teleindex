@@ -18,7 +18,7 @@ class FakeBackfillClient:
         self.flood_once = flood_once
         self.calls = 0
 
-    async def get_messages(self, chat_id, message_ids):
+    async def get_messages(self, chat_id, message_ids, **kwargs):
         self.calls += 1
         if self.flood_once and self.calls == 1:
             raise FakeFloodWait(0)
@@ -95,7 +95,7 @@ async def test_backfill_cancel():
     await db.ensure_indexes()
 
     class SlowClient(FakeBackfillClient):
-        async def get_messages(self, chat_id, message_ids):
+        async def get_messages(self, chat_id, message_ids, **kwargs):
             await asyncio.sleep(0.2)
             return await super().get_messages(chat_id, message_ids)
 
@@ -107,3 +107,33 @@ async def test_backfill_cancel():
 
     job = await db.get_job(job_id)
     assert job["status"] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_backfill_passes_replies_zero_and_sleeps_on_floodwait(monkeypatch):
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_backfill_replies"])
+    await db.ensure_indexes()
+
+    slept = []
+    orig_sleep = asyncio.sleep
+    async def fake_sleep(sec):
+        slept.append(sec)
+        await orig_sleep(0)
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+
+    recorded_kwargs = []
+    class RepliesCheckClient(FakeBackfillClient):
+        async def get_messages(self, chat_id, message_ids, **kwargs):
+            recorded_kwargs.append(kwargs)
+            if len(recorded_kwargs) == 1:
+                raise FakeFloodWait(1)
+            return await super().get_messages(chat_id, message_ids)
+
+    mgr = BackfillManager(RepliesCheckClient(), db, batch_size=2)
+    job_id = await mgr.start_job(chat_id=-100777, end_msg_id=2, start_msg_id=1)
+    await mgr.tasks[job_id]
+
+    assert recorded_kwargs[0].get("replies") == 0
+    assert 2 in slept

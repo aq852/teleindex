@@ -46,8 +46,13 @@ def create_api_app(
     async def require_admin(
         x_admin_key: str | None = Header(default=None, alias="X-Admin-Key")
     ) -> None:
+        configured = settings.ADMIN_API_KEY.strip()
+        if not configured or configured == "change-me-admin-key":
+            raise HTTPException(
+                status_code=503, detail="Admin API key is not configured on server"
+            )
         if not x_admin_key or not hmac.compare_digest(
-            x_admin_key, settings.ADMIN_API_KEY
+            x_admin_key.encode("utf-8"), configured.encode("utf-8")
         ):
             raise HTTPException(status_code=401, detail="Invalid admin key")
 
@@ -177,13 +182,18 @@ def create_api_app(
 
         @app.get("/{full_path:path}")
         async def spa_fallback(full_path: str) -> FileResponse:
+            if full_path == "api" or full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="Not found")
+            base_dir = static_dir.resolve()
             candidate = (static_dir / full_path).resolve()
             if (
                 full_path
                 and candidate.is_file()
-                and str(candidate).startswith(str(static_dir.resolve()))
+                and candidate.is_relative_to(base_dir)
             ):
                 return FileResponse(candidate)
+            if not index_file.is_file():
+                raise HTTPException(status_code=404, detail="Frontend bundle missing")
             return FileResponse(index_file)
 
     return app

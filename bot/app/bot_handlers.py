@@ -11,7 +11,7 @@ from app.extractor import extract_file_metadata, parse_telegram_link
 
 logger = logging.getLogger(__name__)
 
-_ACTIVE_STATUSES = {"creator", "administrator", "member", "restricted"}
+_ACTIVE_STATUSES = {"owner", "creator", "administrator", "member", "restricted"}
 
 
 def _channel_join_url(channel: dict[str, Any]) -> str | None:
@@ -36,7 +36,11 @@ async def check_force_join(
             status_val = getattr(raw_status, "value", str(raw_status)).lower()
             if status_val not in _ACTIVE_STATUSES:
                 missing.append(ch)
-        except Exception:
+            elif status_val == "restricted" and not getattr(member, "is_member", True):
+                missing.append(ch)
+        except Exception as exc:
+            if "notparticipant" not in type(exc).__name__.lower():
+                logger.warning("Force-join check failed for chat %s: %s", ch["chat_id"], exc)
             missing.append(ch)
 
     return missing
@@ -79,23 +83,35 @@ async def handle_file_delivery(
     settings = await db.get_global_settings()
     delete_after = int(settings.get("auto_delete_seconds", 300))
 
-    caption_parts = []
-    if file_doc.get("caption"):
-        caption_parts.append(file_doc["caption"])
+    caption = None
     if delete_after > 0:
         mins = max(1, round(delete_after / 60)) if delete_after >= 60 else delete_after
         unit = "min(s)" if delete_after >= 60 else "sec(s)"
-        caption_parts.append(
-            f"Note: This message will auto-delete in {mins} {unit}."
-        )
-    caption = "\n\n".join(caption_parts) if caption_parts else None
+        notice = f"Note: This message will auto-delete in {mins} {unit}."
+        base_caption = (file_doc.get("caption") or "").strip()
+        if base_caption:
+            max_base = 1024 - len(notice) - 2
+            if len(base_caption) > max_base:
+                base_caption = base_caption[: max(0, max_base - 3)] + "..."
+            caption = f"{base_caption}\n\n{notice}"
+        else:
+            caption = notice
 
-    sent = await client.copy_message(
-        chat_id=user_id,
-        from_chat_id=file_doc["chat_id"],
-        message_id=file_doc["message_id"],
-        caption=caption,
-    )
+    try:
+        sent = await client.copy_message(
+            chat_id=user_id,
+            from_chat_id=file_doc["chat_id"],
+            message_id=file_doc["message_id"],
+            caption=caption,
+        )
+    except Exception as exc:
+        logger.warning("Failed to deliver file %s to user %s: %s", short_id, user_id, exc)
+        await client.send_message(
+            reply_target,
+            "Unable to deliver this file right now. It may have been removed from the source channel.",
+        )
+        return
+
     await db.increment_clicks(short_id)
 
     if delete_after > 0 and sent is not None:

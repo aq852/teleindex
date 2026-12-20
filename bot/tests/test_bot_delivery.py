@@ -102,3 +102,55 @@ async def test_force_join_and_delivery_and_auto_delete():
     assert await process_due_deletes(tg_ok, db, now=now) == 0
     assert await process_due_deletes(tg_ok, db, now=now + timedelta(seconds=125)) == 1
     assert (777, [9001]) in tg_ok.deleted
+
+
+@pytest.mark.asyncio
+async def test_owner_status_hidden_file_and_long_caption():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_delivery_edge"])
+    await db.ensure_indexes()
+
+    await db.upsert_channel(
+        {
+            "chat_id": -100555,
+            "title": "Owner Chan",
+            "username": "owner_chan",
+            "role": "force_join",
+        }
+    )
+    await db.update_global_settings({"auto_delete_seconds": 60})
+    sid, _ = await db.upsert_file(
+        {
+            "chat_id": -100111,
+            "message_id": 30,
+            "file_id": "fid_30",
+            "file_unique_id": "uniq_30",
+            "file_name": "Big.zip",
+            "file_size": 100,
+            "category": "archive",
+            "caption": "A" * 1020,
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    # Owner status ("owner") must pass Force Join
+    tg_owner = FakeClient(member_status_by_chat={-100555: "owner"})
+    await handle_file_delivery(tg_owner, db, user_id=1, reply_target=1, short_id=sid)
+    assert len(tg_owner.copied) == 1
+    assert len(tg_owner.copied[0][3]) <= 1024
+
+    # Hidden file must be rejected
+    await db.update_file(sid, {"hidden": True})
+    tg_hidden = FakeClient(member_status_by_chat={-100555: "owner"})
+    await handle_file_delivery(tg_hidden, db, user_id=1, reply_target=1, short_id=sid)
+    assert len(tg_hidden.copied) == 0
+    assert "not found" in tg_hidden.sent_messages[0][1].lower()
+
+    # copy_message failure must notify user gracefully
+    await db.update_file(sid, {"hidden": False})
+    class FailingCopyClient(FakeClient):
+        async def copy_message(self, *args, **kwargs):
+            raise RuntimeError("MESSAGE_ID_INVALID")
+    tg_fail = FailingCopyClient(member_status_by_chat={-100555: "owner"})
+    await handle_file_delivery(tg_fail, db, user_id=1, reply_target=1, short_id=sid)
+    assert any("unable to deliver" in m[1].lower() for m in tg_fail.sent_messages)

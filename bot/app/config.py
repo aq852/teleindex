@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     MONGO_URI: str = "mongodb://localhost:27017"
     MONGO_DB: str = "teleindex"
     ADMIN_IDS: str = ""
-    ADMIN_API_KEY: str = "change-me-admin-key"
+    ADMIN_API_KEY: str = ""
     ALLOWED_ORIGINS: str = "*"
     PORT: int = 8000
     SESSION_NAME: str = "teleindex_bot"

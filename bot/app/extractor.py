@@ -92,7 +92,9 @@ def extract_file_metadata(message: Any) -> dict[str, Any] | None:
     chat = getattr(message, "chat", None)
     msg_date = getattr(message, "date", None) or datetime.now(timezone.utc)
     if msg_date.tzinfo is None:
-        msg_date = msg_date.replace(tzinfo=timezone.utc)
+        msg_date = msg_date.astimezone(timezone.utc)
+    else:
+        msg_date = msg_date.astimezone(timezone.utc)
 
     return {
         "chat_id": getattr(chat, "id", 0),

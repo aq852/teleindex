@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 FileCategory = Literal[
@@ -35,11 +35,31 @@ class ChannelIn(BaseModel):
     invite_link: str | None = None
     role: ChannelRole = "index_source"
 
+    @model_validator(mode="after")
+    def validate_channel_links(self) -> "ChannelIn":
+        if self.invite_link:
+            if not self.invite_link.startswith(("https://", "http://", "tg://")):
+                raise ValueError("invite_link must start with https://, http://, or tg://")
+        if self.role in ("force_join", "both") and not (
+            (self.invite_link and self.invite_link.strip())
+            or (self.username and self.username.strip())
+        ):
+            raise ValueError(
+                "force_join channels must provide either invite_link or username"
+            )
+        return self
+
 
 class BackfillIn(BaseModel):
     chat_id: int
     end_msg_id: int = Field(gt=0)
     start_msg_id: int = Field(default=1, ge=1)
+
+    @model_validator(mode="after")
+    def validate_range(self) -> "BackfillIn":
+        if self.start_msg_id > self.end_msg_id:
+            raise ValueError("start_msg_id must be <= end_msg_id")
+        return self
 
 
 class SettingsUpdateIn(BaseModel):

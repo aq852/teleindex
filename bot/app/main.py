@@ -22,7 +22,7 @@ logger = logging.getLogger("teleindex")
 
 async def run() -> None:
     settings = get_settings()
-    mongo = AsyncIOMotorClient(settings.MONGO_URI)
+    mongo = AsyncIOMotorClient(settings.MONGO_URI, tz_aware=True)
     db = Database(mongo[settings.MONGO_DB])
     await db.ensure_indexes()
 
@@ -71,8 +71,14 @@ async def run() -> None:
     try:
         await server.serve()
     finally:
+        if backfill_manager:
+            for task in list(backfill_manager.tasks.values()):
+                task.cancel()
+            if backfill_manager.tasks:
+                await asyncio.gather(*backfill_manager.tasks.values(), return_exceptions=True)
         if delete_task:
             delete_task.cancel()
+            await asyncio.gather(delete_task, return_exceptions=True)
         if tg_client:
             await tg_client.stop()
         mongo.close()

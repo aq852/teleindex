@@ -134,3 +134,17 @@ async def test_channels_settings_jobs_and_pending_deletes():
     await db.remove_pending_delete(due[0]["_id"])
     due_after = await db.pop_due_deletes(now)
     assert len(due_after) == 0
+
+
+def test_channel_and_backfill_validation():
+    import pydantic
+    from app.models import BackfillIn, ChannelIn
+
+    with pytest.raises(pydantic.ValidationError):
+        BackfillIn(chat_id=-1001, start_msg_id=10, end_msg_id=5)
+
+    with pytest.raises(pydantic.ValidationError):
+        ChannelIn(chat_id=-1001, title="Priv", role="force_join", invite_link=None, username=None)
+
+    with pytest.raises(pydantic.ValidationError):
+        ChannelIn(chat_id=-1001, title="BadURL", role="force_join", invite_link="javascript:alert(1)")

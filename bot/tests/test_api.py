@@ -68,7 +68,12 @@ async def test_public_and_admin_api():
         res_add_ch = await ac.post(
             "/api/admin/channels",
             headers=headers,
-            json={"chat_id": -100123456, "title": "Vault", "role": "both"},
+            json={
+                "chat_id": -100123456,
+                "title": "Vault",
+                "invite_link": "https://t.me/+abc",
+                "role": "both",
+            },
         )
         assert res_add_ch.status_code == 200
 
@@ -90,3 +95,34 @@ async def test_public_and_admin_api():
         )
         assert res_settings.status_code == 200
         assert res_settings.json()["auto_delete_seconds"] == 600
+
+
+@pytest.mark.asyncio
+async def test_admin_key_fail_closed_and_api_404(tmp_path):
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_api_failclosed"])
+    await db.ensure_indexes()
+
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    (dist_dir / "index.html").write_text("<html>SPA</html>", encoding="utf-8")
+
+    # Default empty / placeholder ADMIN_API_KEY must fail closed
+    settings = Settings(ADMIN_API_KEY="", ALLOWED_ORIGINS="*")
+    api = create_api_app(
+        db=db,
+        settings=settings,
+        backfill_manager=FakeBackfillManager(),
+        bot_username="teleindex_test_bot",
+        static_dir=dist_dir,
+    )
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        res_admin = await ac.get("/api/admin/channels", headers={"X-Admin-Key": ""})
+        assert res_admin.status_code == 503
+
+        res_404 = await ac.get("/api/does-not-exist")
+        assert res_404.status_code == 404
+
+        res_spa = await ac.get("/some-route")
+        assert res_spa.status_code == 200
+        assert "SPA" in res_spa.text
