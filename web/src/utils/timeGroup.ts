@@ -1,17 +1,17 @@
-import type { FileItem } from '../types';
+import type { GroupedFileItem } from './titleGroup';
 
 export interface TimeGroup {
   label: 'Today' | 'Yesterday' | 'This Week' | 'Older';
-  items: FileItem[];
+  items: GroupedFileItem[];
 }
 
-export function groupFilesByTime(items: FileItem[]): TimeGroup[] {
+export function groupFilesByTime(items: GroupedFileItem[]): TimeGroup[] {
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const startOfYesterday = startOfToday - 86400_000;
   const startOfWeek = startOfToday - 6 * 86400_000;
 
-  const buckets: Record<TimeGroup['label'], FileItem[]> = {
+  const buckets: Record<TimeGroup['label'], GroupedFileItem[]> = {
     Today: [],
     Yesterday: [],
     'This Week': [],
@@ -19,7 +19,7 @@ export function groupFilesByTime(items: FileItem[]): TimeGroup[] {
   };
 
   for (const item of items) {
-    const ts = new Date(item.message_date).getTime();
+    const ts = new Date(item.latestDate).getTime();
     if (ts >= startOfToday) {
       buckets.Today.push(item);
     } else if (ts >= startOfYesterday) {

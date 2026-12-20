@@ -8,9 +8,11 @@ import {
   File as FileIcon,
   ExternalLink,
   Send,
+  Layers,
 } from 'lucide-react';
-import type { FileCategory, FileItem } from '../types';
+import type { FileCategory } from '../types';
 import { formatBytes, formatRelativeDate } from '../utils/format';
+import type { GroupedFileItem } from '../utils/titleGroup';
 
 const CATEGORY_META: Record<
   FileCategory,
@@ -26,59 +28,84 @@ const CATEGORY_META: Record<
 };
 
 interface FileCardProps {
-  file: FileItem;
+  group: GroupedFileItem;
   viewMode: 'grid' | 'list';
-  onSelect: (file: FileItem) => void;
+  onSelect: (group: GroupedFileItem) => void;
 }
 
-export function FileCard({ file, viewMode, onSelect }: FileCardProps) {
-  const meta = CATEGORY_META[file.category] || CATEGORY_META.other;
+export function FileCard({ group, viewMode, onSelect }: FileCardProps) {
+  const meta = CATEGORY_META[group.category] || CATEGORY_META.other;
   const Icon = meta.Icon;
+  const isMulti = group.variants.length > 1;
+  const file = group.primary;
 
   if (viewMode === 'list') {
     return (
       <div
-        onClick={() => onSelect(file)}
-        className="group flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-3.5 transition hover:border-sky-500/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-sky-500/40 cursor-pointer"
+        onClick={() => onSelect(group)}
+        className="group flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 transition hover:border-sky-500/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-sky-500/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4 cursor-pointer"
       >
         <div className="flex min-w-0 items-center gap-3.5">
           <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${meta.color}`}>
             <Icon className="h-5 w-5" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h3 className="truncate text-sm font-semibold text-slate-900 group-hover:text-sky-500 dark:text-slate-100">
-              {file.file_name}
+              {group.cleanTitle}
             </h3>
-            <p className="mt-0.5 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
               <span>{meta.label}</span>
               <span>•</span>
-              <span>{formatBytes(file.file_size)}</span>
+              <span>{isMulti ? `${group.variants.length} files` : formatBytes(file.file_size)}</span>
               <span>•</span>
-              <span>{formatRelativeDate(file.message_date)}</span>
-            </p>
+              <span>{formatRelativeDate(group.latestDate)}</span>
+              {group.qualities.map((q) => (
+                <span
+                  key={q}
+                  className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-400"
+                >
+                  {q}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
-          {file.bot_link && (
-            <a
-              href={file.bot_link}
-              target="_blank"
-              rel="noreferrer"
+        <div
+          className="flex shrink-0 items-center gap-2 self-end sm:self-auto"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {isMulti ? (
+            <button
+              onClick={() => onSelect(group)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-sky-500"
             >
-              <Send className="h-3.5 w-3.5" />
-              Get via Bot
-            </a>
+              <Layers className="h-3.5 w-3.5" />
+              View {group.variants.length} Versions
+            </button>
+          ) : (
+            <>
+              {file.bot_link && (
+                <a
+                  href={file.bot_link}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-sky-500"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Get via Bot
+                </a>
+              )}
+              <a
+                href={file.channel_link}
+                target="_blank"
+                rel="noreferrer"
+                title="Open in Channel"
+                className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-1.5 text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </>
           )}
-          <a
-            href={file.channel_link}
-            target="_blank"
-            rel="noreferrer"
-            title="Open in Channel"
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-1.5 text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
         </div>
       </div>
     );
@@ -86,26 +113,46 @@ export function FileCard({ file, viewMode, onSelect }: FileCardProps) {
 
   return (
     <div
-      onClick={() => onSelect(file)}
+      onClick={() => onSelect(group)}
       className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-sky-500/50 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-sky-500/40 cursor-pointer"
     >
       <div>
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-2">
           <div className={`flex h-11 w-11 items-center justify-center rounded-xl border ${meta.color}`}>
             <Icon className="h-5 w-5" />
           </div>
-          <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${meta.color}`}>
-            {meta.label}
-          </span>
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {isMulti && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-400">
+                <Layers className="h-3 w-3" />
+                {group.variants.length}
+              </span>
+            )}
+            <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${meta.color}`}>
+              {meta.label}
+            </span>
+          </div>
         </div>
         <h3
           className="mt-3.5 line-clamp-2 text-sm font-semibold leading-snug text-slate-900 group-hover:text-sky-500 dark:text-slate-100"
-          title={file.file_name}
+          title={group.cleanTitle}
         >
-          {file.file_name}
+          {group.cleanTitle}
         </h3>
-        {file.caption && (
-          <p className="mt-1.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+        {group.qualities.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {group.qualities.map((q) => (
+              <span
+                key={q}
+                className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                {q}
+              </span>
+            ))}
+          </div>
+        )}
+        {!isMulti && file.caption && (
+          <p className="mt-2 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
             {file.caption}
           </p>
         )}
@@ -113,9 +160,9 @@ export function FileCard({ file, viewMode, onSelect }: FileCardProps) {
 
       <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
         <span className="font-medium text-slate-700 dark:text-slate-300">
-          {formatBytes(file.file_size)}
+          {isMulti ? `${group.variants.length} versions` : formatBytes(file.file_size)}
         </span>
-        <span>{formatRelativeDate(file.message_date)}</span>
+        <span>{formatRelativeDate(group.latestDate)}</span>
       </div>
     </div>
   );

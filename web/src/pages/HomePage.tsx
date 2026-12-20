@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Database as DbIcon,
   LayoutGrid,
@@ -14,6 +14,7 @@ import { FileModal } from '../components/FileModal';
 import type { FileItem, PublicConfig, StatsResponse } from '../types';
 import { formatBytes } from '../utils/format';
 import { groupFilesByTime } from '../utils/timeGroup';
+import { groupFilesByTitle, type GroupedFileItem } from '../utils/titleGroup';
 
 const CATEGORIES = [
   { id: 'all', label: 'All' },
@@ -24,6 +25,8 @@ const CATEGORIES = [
   { id: 'app', label: 'App' },
   { id: 'other', label: 'Other' },
 ];
+
+const QUALITIES = ['all', '4K', '1080p', '720p', '480p'];
 
 interface HomePageProps {
   darkMode: boolean;
@@ -45,10 +48,11 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
   const [q, setQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
   const [category, setCategory] = useState('all');
+  const [qualityFilter, setQualityFilter] = useState('all');
   const [sort, setSort] = useState<'newest' | 'oldest' | 'largest'>('newest');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [loading, setLoading] = useState(true);
-  const [selectedFile, setSelectedFile] = useState<FileItem | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<GroupedFileItem | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -63,10 +67,15 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
     fetchStats().then(setStats).catch(() => {});
   }, []);
 
+  const effectiveQuery = useMemo(() => {
+    if (qualityFilter === 'all') return debouncedQ;
+    return `${debouncedQ} ${qualityFilter}`.trim();
+  }, [debouncedQ, qualityFilter]);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetchFiles({ page, limit: 24, q: debouncedQ, category, sort })
+    fetchFiles({ page, limit: 60, q: effectiveQuery, category, sort })
       .then((res) => {
         if (!active) return;
         setFiles(res.items);
@@ -75,6 +84,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
       .catch(() => {
         if (!active) return;
         setFiles([]);
+        setTotal(0);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -82,10 +92,14 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
     return () => {
       active = false;
     };
-  }, [page, debouncedQ, category, sort]);
+  }, [page, effectiveQuery, category, sort]);
 
-  const groups = sort === 'largest' ? [{ label: 'Sorted by Size' as const, items: files }] : groupFilesByTime(files);
-  const totalPages = Math.max(1, Math.ceil(total / 24));
+  const groupedByTitle = useMemo(() => groupFilesByTitle(files), [files]);
+  const groups =
+    sort === 'largest'
+      ? [{ label: 'Sorted by Size' as const, items: groupedByTitle }]
+      : groupFilesByTime(groupedByTitle);
+  const totalPages = Math.max(1, Math.ceil(total / 60));
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
@@ -143,6 +157,21 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
 
             <div className="flex items-center gap-2">
               <select
+                value={qualityFilter}
+                onChange={(e) => {
+                  setPage(1);
+                  setQualityFilter(e.target.value);
+                }}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium outline-none dark:border-slate-800 dark:bg-slate-900"
+              >
+                {QUALITIES.map((qual) => (
+                  <option key={qual} value={qual}>
+                    {qual === 'all' ? 'All Qualities' : qual}
+                  </option>
+                ))}
+              </select>
+
+              <select
                 value={sort}
                 onChange={(e) => {
                   setPage(1);
@@ -180,7 +209,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
             </div>
           </div>
 
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
             {CATEGORIES.map((cat) => (
               <button
                 key={cat.id}
@@ -211,7 +240,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
               />
             ))}
           </div>
-        ) : files.length === 0 ? (
+        ) : groupedByTitle.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 py-16 text-center dark:border-slate-800">
             <p className="text-base font-medium text-slate-600 dark:text-slate-300">
               No files found
@@ -239,10 +268,10 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
                 >
                   {group.items.map((item) => (
                     <FileCard
-                      key={item.short_id}
-                      file={item}
+                      key={item.groupKey}
+                      group={item}
                       viewMode={viewMode}
-                      onSelect={setSelectedFile}
+                      onSelect={setSelectedGroup}
                     />
                   ))}
                 </div>
@@ -275,9 +304,9 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
       </main>
 
       <FileModal
-        file={selectedFile}
+        group={selectedGroup}
         autoDeleteSeconds={config.auto_delete_seconds}
-        onClose={() => setSelectedFile(null)}
+        onClose={() => setSelectedGroup(null)}
       />
     </div>
   );
