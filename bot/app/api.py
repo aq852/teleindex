@@ -140,6 +140,7 @@ def create_api_app(
             "hidden_categories": gs.get("hidden_categories") or [],
             "max_direct_mb": settings.MAX_DIRECT_MB,
             "max_stream_mb": settings.MAX_STREAM_MB,
+            "stream_enabled": bool(gs.get("stream_enabled", False)),
         }
 
     @app.get("/api/premium-status")
@@ -285,6 +286,11 @@ def create_api_app(
 
     @app.get("/api/stream/{short_id}")
     async def stream_file(short_id: str, request: Request) -> StreamingResponse:
+        gs = await db.get_global_settings()
+        if not gs.get("stream_enabled", False):
+            raise HTTPException(
+                status_code=403, detail="In-browser streaming is currently disabled"
+            )
         if tg_client is None:
             raise HTTPException(status_code=503, detail="Bot client unavailable")
         doc = await db.get_file(short_id, include_hidden=False)

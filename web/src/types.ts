@@ -69,6 +69,7 @@ export interface PublicConfig {
   hidden_categories?: string[];
   max_direct_mb?: number;
   max_stream_mb?: number;
+  stream_enabled?: boolean;
 }
 
 export interface StatsResponse {

@@ -520,7 +520,8 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                               Bot
                             </a>
                           )}
-                          {(v.category === 'video' || v.category === 'adult') &&
+                          {Boolean(config.stream_enabled) &&
+                            (v.category === 'video' || v.category === 'adult') &&
                             v.file_size > 0 &&
                             v.file_size <= (config.max_stream_mb ?? 20) * 1024 * 1024 && (
                               <button
@@ -598,7 +599,8 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {(v.category === 'video' || v.category === 'adult') &&
+                      {Boolean(config.stream_enabled) &&
+                        (v.category === 'video' || v.category === 'adult') &&
                         v.file_size > 0 &&
                         v.file_size <= (config.max_stream_mb ?? 20) * 1024 * 1024 && (
                           <button

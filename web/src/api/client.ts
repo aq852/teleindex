@@ -174,6 +174,7 @@ export function adminUpdateSettings(
     shortener_enabled?: boolean;
     shortener_url?: string;
     shortener_api_key?: string;
+    stream_enabled?: boolean;
     clean_words?: string;
     hidden_categories?: string[];
   }

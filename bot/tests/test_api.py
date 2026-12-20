@@ -603,6 +603,18 @@ async def test_stream_range_and_size_limit():
         cfg = (await ac.get("/api/public-config")).json()
         assert cfg["max_stream_mb"] == 20
         assert cfg["max_direct_mb"] == 50
+        assert cfg["stream_enabled"] is False
+
+        # Disabled by default -> 403
+        disabled_res = await ac.get(f"/api/stream/{sid_ok}")
+        assert disabled_res.status_code == 403
+
+        # Enable via admin settings -> works
+        await ac.patch(
+            "/api/admin/settings",
+            headers={"X-Admin-Key": "k"},
+            json={"stream_enabled": True},
+        )
 
         full = await ac.get(f"/api/stream/{sid_ok}")
         assert full.status_code == 200

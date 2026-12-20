@@ -97,6 +97,7 @@ class SettingsUpdateIn(BaseModel):
     shortener_enabled: bool | None = None
     shortener_url: str | None = Field(default=None, max_length=300)
     shortener_api_key: str | None = Field(default=None, max_length=200)
+    stream_enabled: bool | None = None
     clean_words: str | None = Field(default=None, max_length=1000)
     hidden_categories: list[str] | None = None
 

@@ -580,6 +580,7 @@ class Database:
                     "shortener_enabled": False,
                     "shortener_url": "",
                     "shortener_api_key": "",
+                    "stream_enabled": False,
                     "clean_words": "",
                     "hidden_categories": [],
                 }
@@ -605,6 +606,7 @@ class Database:
         doc.setdefault("shortener_enabled", False)
         doc.setdefault("shortener_url", "")
         doc.setdefault("shortener_api_key", "")
+        doc.setdefault("stream_enabled", False)
         doc.setdefault("clean_words", "")
         doc.setdefault("hidden_categories", [])
         return doc
