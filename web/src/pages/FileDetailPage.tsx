@@ -18,6 +18,7 @@ import {
   fetchFiles,
   fetchPublicConfig,
   getDirectDownloadUrl,
+  resolveMediaUrl,
 } from '../api/client';
 import { FileCard } from '../components/FileCard';
 import type { FileItem, PublicConfig } from '../types';
@@ -95,7 +96,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
             latestDate: item.message_date,
             qualities: parsed.quality ? [parsed.quality] : [],
             totalSize: item.file_size,
-            posterUrl: item.poster_url || null,
+            posterUrl: resolveMediaUrl(item.poster_url),
             rating: item.tmdb_rating || null,
             overview: item.tmdb_overview || null,
             primary: item,

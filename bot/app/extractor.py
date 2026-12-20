@@ -127,6 +127,10 @@ def extract_file_metadata(message: Any) -> dict[str, Any] | None:
     else:
         msg_date = msg_date.astimezone(timezone.utc)
 
+    thumbs = getattr(media, "thumbs", None) or []
+    thumb_obj = thumbs[-1] if thumbs else getattr(media, "thumb", None)
+    thumb_file_id = getattr(thumb_obj, "file_id", None) if thumb_obj else None
+
     return {
         "chat_id": getattr(chat, "id", 0),
         "message_id": message.id,
@@ -134,6 +138,7 @@ def extract_file_metadata(message: Any) -> dict[str, Any] | None:
         "channel_username": getattr(chat, "username", None),
         "file_id": getattr(media, "file_id", ""),
         "file_unique_id": getattr(media, "file_unique_id", ""),
+        "thumb_file_id": thumb_file_id,
         "file_name": file_name,
         "file_size": getattr(media, "file_size", 0) or 0,
         "mime_type": mime_type,

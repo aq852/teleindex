@@ -127,3 +127,31 @@ def test_extract_direct_link_posts():
     assert len(meta2["direct_links"]) == 2
     assert meta2["direct_links"][0]["size"] == "5.51 GB"
     assert meta2["direct_links"][1]["size"] == "22.21 GB"
+
+
+def test_extract_video_thumbnail_file_id():
+    msg = SimpleNamespace(
+        id=301,
+        empty=False,
+        date=datetime(2026, 12, 20, tzinfo=timezone.utc),
+        caption=None,
+        chat=SimpleNamespace(id=-100999, title="18+ Vault", username=None),
+        document=None,
+        video=SimpleNamespace(
+            file_id="vid_123",
+            file_unique_id="uvid_123",
+            file_name="Clip.mp4",
+            file_size=123456,
+            mime_type="video/mp4",
+            thumbs=[
+                SimpleNamespace(file_id="thumb_small"),
+                SimpleNamespace(file_id="thumb_large"),
+            ],
+        ),
+        audio=None,
+        animation=None,
+        photo=None,
+    )
+    meta = extract_file_metadata(msg)
+    assert meta is not None
+    assert meta["thumb_file_id"] == "thumb_large"

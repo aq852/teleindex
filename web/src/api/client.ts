@@ -184,6 +184,12 @@ export function getDirectDownloadUrl(shortId: string): string {
   return `${API_BASE}/api/download/${shortId}`;
 }
 
+export function resolveMediaUrl(url?: string | null): string | null {
+  if (!url) return null;
+  if (url.startsWith('/')) return `${API_BASE}${url}`;
+  return url;
+}
+
 export function adminListFiles(
   adminKey: string,
   params: { page?: number; limit?: number; q?: string; chatId?: number }

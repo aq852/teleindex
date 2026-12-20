@@ -1,3 +1,4 @@
+import { resolveMediaUrl } from '../api/client';
 import type { FileItem } from '../types';
 
 export interface ParsedTitleInfo {
@@ -106,7 +107,7 @@ export function groupFilesByTitle(
         latestDate: item.message_date,
         qualities: parsed.quality ? [parsed.quality] : [],
         totalSize: item.file_size,
-        posterUrl: item.poster_url || null,
+        posterUrl: resolveMediaUrl(item.poster_url),
         rating: item.tmdb_rating || null,
         overview: item.tmdb_overview || null,
         primary: item,
@@ -116,7 +117,7 @@ export function groupFilesByTitle(
       existing.variants.push(item);
       existing.totalSize += item.file_size;
       if (!existing.posterUrl && item.poster_url) {
-        existing.posterUrl = item.poster_url;
+        existing.posterUrl = resolveMediaUrl(item.poster_url);
       }
       if (!existing.rating && item.tmdb_rating) {
         existing.rating = item.tmdb_rating;

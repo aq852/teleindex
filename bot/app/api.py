@@ -56,7 +56,13 @@ def _enrich_file(
     premium_channel_enabled: bool = False,
     show_channel_link: bool = True,
 ) -> dict[str, Any]:
-    out = {k: v for k, v in doc.items() if k not in ("file_id", "file_unique_id")}
+    out = {
+        k: v
+        for k, v in doc.items()
+        if k not in ("file_id", "file_unique_id", "thumb_file_id")
+    }
+    if not out.get("poster_url") and doc.get("thumb_file_id"):
+        out["poster_url"] = f"/api/thumb/{doc['short_id']}"
     bot_user = bot_username.lstrip("@")
     is_direct_link = doc.get("category") == "direct_link"
     out["bot_link"] = (
@@ -256,6 +262,20 @@ def create_api_app(
             tg_client.stream_media(doc["file_id"]),
             media_type=doc.get("mime_type") or "application/octet-stream",
             headers=headers,
+        )
+
+    @app.get("/api/thumb/{short_id}")
+    async def get_file_thumbnail(short_id: str) -> StreamingResponse:
+        if tg_client is None:
+            raise HTTPException(status_code=503, detail="Bot client unavailable")
+        doc = await db.get_file(short_id, include_hidden=False)
+        thumb_id = doc.get("thumb_file_id") if doc else None
+        if not thumb_id:
+            raise HTTPException(status_code=404, detail="Thumbnail not found")
+        return StreamingResponse(
+            tg_client.stream_media(thumb_id),
+            media_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=86400"},
         )
 
     @app.get("/api/stats")

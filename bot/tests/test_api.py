@@ -448,3 +448,64 @@ async def test_head_requests_for_uptime_monitors():
     async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
         assert (await ac.head("/api/health")).status_code == 200
         assert (await ac.head("/api/public-config")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_telegram_thumbnail_fallback_and_stream():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_thumb_test"])
+    await db.ensure_indexes()
+
+    class FakeTgClient:
+        async def stream_media(self, file_id: str):
+            yield b"JPEG-" + file_id.encode()
+
+    sid_adult, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 10,
+            "file_id": "v1",
+            "file_unique_id": "uv1",
+            "thumb_file_id": "thumb_123",
+            "file_name": "AdultClip.mp4",
+            "file_size": 1024,
+            "category": "adult",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    sid_tmdb, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 11,
+            "file_id": "v2",
+            "file_unique_id": "uv2",
+            "thumb_file_id": "thumb_456",
+            "poster_url": "https://image.tmdb.org/t/p/w500/abc.jpg",
+            "file_name": "Movie.2026.mkv",
+            "file_size": 2048,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    api = create_api_app(
+        db=db,
+        settings=Settings(ADMIN_API_KEY="k"),
+        backfill_manager=None,
+        tg_client=FakeTgClient(),
+    )
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        res_adult = await ac.get(f"/api/files/{sid_adult}")
+        assert res_adult.status_code == 200
+        adult_data = res_adult.json()
+        assert adult_data["poster_url"] == f"/api/thumb/{sid_adult}"
+        assert "thumb_file_id" not in adult_data
+
+        res_tmdb = await ac.get(f"/api/files/{sid_tmdb}")
+        assert res_tmdb.status_code == 200
+        assert res_tmdb.json()["poster_url"] == "https://image.tmdb.org/t/p/w500/abc.jpg"
+
+        thumb_res = await ac.get(f"/api/thumb/{sid_adult}")
+        assert thumb_res.status_code == 200
+        assert thumb_res.content == b"JPEG-thumb_123"
+        assert "max-age=86400" in thumb_res.headers.get("cache-control", "")
