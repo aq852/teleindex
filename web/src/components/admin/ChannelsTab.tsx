@@ -18,6 +18,7 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
   const [isAdult, setIsAdult] = useState(false);
   const [showChannelLink, setShowChannelLink] = useState(true);
   const [showOnHomepage, setShowOnHomepage] = useState(true);
+  const [protectContent, setProtectContent] = useState(false);
   const [error, setError] = useState('');
 
   const load = () => {
@@ -41,6 +42,7 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
         is_adult: isAdult,
         show_channel_link: showChannelLink,
         show_on_homepage: showOnHomepage,
+        protect_content: protectContent,
       });
       setChatId('');
       setTitle('');
@@ -49,6 +51,7 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
       setIsAdult(false);
       setShowChannelLink(true);
       setShowOnHomepage(true);
+      setProtectContent(false);
       load();
     } catch (err) {
       setError(String(err));
@@ -139,6 +142,15 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
             />
             Show on Homepage
           </label>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={protectContent}
+              onChange={(e) => setProtectContent(e.target.checked)}
+              className="rounded border-slate-700 bg-slate-950"
+            />
+            No Forward (Free users)
+          </label>
         </div>
       </form>
 
@@ -219,6 +231,20 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
                 }`}
               >
                 {ch.show_on_homepage !== false ? 'Homepage: ON' : 'Search Only'}
+              </button>
+              <button
+                onClick={() =>
+                  adminUpdateChannel(adminKey, ch.chat_id, {
+                    protect_content: !ch.protect_content,
+                  }).then(load)
+                }
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
+                  ch.protect_content
+                    ? 'border-amber-500/40 bg-amber-500/20 text-amber-300'
+                    : 'border-slate-700 text-slate-400'
+                }`}
+              >
+                {ch.protect_content ? 'No Forward' : 'Forward: ON'}
               </button>
               <button
                 onClick={() => handleDelete(ch.chat_id)}

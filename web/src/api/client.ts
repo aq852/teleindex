@@ -82,6 +82,7 @@ export function adminAddChannel(
     is_adult?: boolean;
     show_channel_link?: boolean;
     show_on_homepage?: boolean;
+    protect_content?: boolean;
   }
 ): Promise<ChannelItem> {
   return request('/api/admin/channels', {
@@ -112,6 +113,7 @@ export function adminUpdateChannel(
     is_adult?: boolean;
     show_channel_link?: boolean;
     show_on_homepage?: boolean;
+    protect_content?: boolean;
   }
 ): Promise<ChannelItem> {
   return request(`/api/admin/channels/${chatId}`, {

@@ -37,6 +37,7 @@ class ChannelIn(BaseModel):
     is_adult: bool = False
     show_channel_link: bool = True
     show_on_homepage: bool = True
+    protect_content: bool = False
 
     @model_validator(mode="after")
     def validate_channel_links(self) -> "ChannelIn":
@@ -61,6 +62,7 @@ class ChannelUpdateIn(BaseModel):
     is_adult: bool | None = None
     show_channel_link: bool | None = None
     show_on_homepage: bool | None = None
+    protect_content: bool | None = None
 
 
 class BackfillIn(BaseModel):

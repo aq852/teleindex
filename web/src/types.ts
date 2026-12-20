@@ -77,6 +77,7 @@ export interface ChannelItem {
   is_adult?: boolean;
   show_channel_link?: boolean;
   show_on_homepage?: boolean;
+  protect_content?: boolean;
   added_at: string;
 }
 

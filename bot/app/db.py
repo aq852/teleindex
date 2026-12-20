@@ -347,6 +347,7 @@ class Database:
             "is_adult": bool(doc.get("is_adult", False)),
             "show_channel_link": bool(doc.get("show_channel_link", True)),
             "show_on_homepage": bool(doc.get("show_on_homepage", True)),
+            "protect_content": bool(doc.get("protect_content", False)),
             "added_at": now,
         }
         await self.channels.update_one(

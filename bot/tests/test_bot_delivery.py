@@ -26,8 +26,8 @@ class FakeClient:
         status = self.member_status_by_chat.get(chat_id, "member")
         return SimpleNamespace(status=SimpleNamespace(value=status))
 
-    async def copy_message(self, chat_id, from_chat_id, message_id, caption=None):
-        self.copied.append((chat_id, from_chat_id, message_id, caption))
+    async def copy_message(self, chat_id, from_chat_id, message_id, caption=None, protect_content=False):
+        self.copied.append((chat_id, from_chat_id, message_id, caption, protect_content))
         return SimpleNamespace(id=9001)
 
     async def send_message(self, chat_id, text, reply_markup=None):
@@ -242,3 +242,56 @@ async def test_request_group_auto_reply():
     assert await handle_request_group_message(db, settings, FakeGroupMsg("Mutiny", "aksearch")) is True
     assert len(replies) == 1
     assert replies[0][1].inline_keyboard[0][0].url == f"https://site.example/file/{sid}"
+
+
+@pytest.mark.asyncio
+async def test_protect_content_free_vs_premium_and_bot_search_autoclean():
+    from app.bot_handlers import send_bot_search_results
+    from app.config import Settings
+
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_protect_search"])
+    await db.ensure_indexes()
+
+    await db.upsert_channel(
+        {
+            "chat_id": -100888,
+            "title": "ProtectedChan",
+            "role": "index_source",
+            "protect_content": True,
+        }
+    )
+    sid, _ = await db.upsert_file(
+        {
+            "chat_id": -100888,
+            "message_id": 10,
+            "file_id": "fid_10",
+            "file_unique_id": "uniq_10",
+            "file_name": "@The 4x Team Pushpa 2 2024 1080p.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "quality": "1080P",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    await db.add_premium_user(user_id=500, days=5)
+
+    # Free user gets protect_content=True
+    tg_free = FakeClient()
+    await handle_file_delivery(tg_free, db, user_id=100, reply_target=100, short_id=sid)
+    assert tg_free.copied[0][4] is True
+
+    # Premium user gets protect_content=False (forwarding allowed!)
+    tg_prem = FakeClient()
+    await handle_file_delivery(tg_prem, db, user_id=500, reply_target=500, short_id=sid)
+    assert tg_prem.copied[0][4] is False
+
+    # Bot search cleans title and schedules auto-delete
+    tg_search = FakeClient()
+    await send_bot_search_results(tg_search, db, Settings(), chat_id=100, query="Pushpa")
+    assert len(tg_search.sent_messages) == 1
+    btn_label = tg_search.sent_messages[0][2].inline_keyboard[0][0].text
+    assert "@The" not in btn_label
+    assert "Pushpa 2" in btn_label
+    due = await db.pop_due_deletes(datetime.now(timezone.utc) + timedelta(minutes=10))
+    assert any(d["message_id"] == 9002 for d in due)

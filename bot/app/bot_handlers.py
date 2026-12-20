@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -9,11 +10,12 @@ from hydrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from app.config import Settings
 from app.db import Database
 from app.extractor import extract_file_metadata, parse_telegram_link
-from app.tmdb import fetch_tmdb_metadata
+from app.tmdb import clean_release_title, fetch_tmdb_metadata
 
 logger = logging.getLogger(__name__)
 
 _ACTIVE_STATUSES = {"owner", "creator", "administrator", "member", "restricted"}
+_SEARCH_QUERY_CACHE: dict[str, str] = {}
 
 
 def _channel_join_url(channel: dict[str, Any]) -> str | None:
@@ -90,6 +92,13 @@ async def handle_file_delivery(
         else settings.get("auto_delete_seconds", 300)
     )
 
+    channels = await db.list_channels()
+    ch_protect = any(
+        ch["chat_id"] == file_doc["chat_id"] and ch.get("protect_content", False)
+        for ch in channels
+    )
+    should_protect = bool(ch_protect and not is_premium)
+
     caption = None
     if delete_after > 0:
         mins = max(1, round(delete_after / 60)) if delete_after >= 60 else delete_after
@@ -105,12 +114,15 @@ async def handle_file_delivery(
             caption = notice
 
     try:
-        sent = await client.copy_message(
-            chat_id=user_id,
-            from_chat_id=file_doc["chat_id"],
-            message_id=file_doc["message_id"],
-            caption=caption,
-        )
+        copy_kwargs: dict[str, Any] = {
+            "chat_id": user_id,
+            "from_chat_id": file_doc["chat_id"],
+            "message_id": file_doc["message_id"],
+            "caption": caption,
+        }
+        if should_protect:
+            copy_kwargs["protect_content"] = True
+        sent = await client.copy_message(**copy_kwargs)
     except Exception as exc:
         logger.warning("Failed to deliver file %s to user %s: %s", short_id, user_id, exc)
         await client.send_message(
@@ -186,10 +198,103 @@ async def _send_log(client: Any, db: Database, text: str) -> None:
         pass
 
 
+async def send_bot_search_results(
+    client: Any,
+    db: Database,
+    settings: Settings,
+    chat_id: int,
+    query: str,
+    page: int = 1,
+    query_token: str | None = None,
+    edit_message: Any = None,
+) -> None:
+    """Search files, render clean titles with pagination, and schedule auto-clean."""
+    limit = 5
+    items, total = await db.list_files(page=page, limit=limit, q=query)
+    gs = await db.get_global_settings()
+    web_url = (gs.get("web_url") or settings.WEB_URL or "").strip()
+    req_url = (gs.get("request_group_url") or "https://t.me/aksearch").strip()
+    extra_words = [
+        w.strip() for w in (gs.get("clean_words") or "").split(",") if w.strip()
+    ]
+
+    if not items:
+        kb = [[InlineKeyboardButton("Request in Group", url=req_url)]] if req_url else []
+        text = f"No results found for **{query}**."
+        markup = InlineKeyboardMarkup(kb) if kb else None
+        if edit_message:
+            await edit_message.edit_text(text, reply_markup=markup)
+        else:
+            await client.send_message(chat_id, text, reply_markup=markup)
+        return
+
+    token = query_token or secrets.token_hex(4)
+    _SEARCH_QUERY_CACHE[token] = query
+    if len(_SEARCH_QUERY_CACHE) > 500:
+        _SEARCH_QUERY_CACHE.pop(next(iter(_SEARCH_QUERY_CACHE)))
+
+    kb = []
+    for item in items:
+        clean_title = clean_release_title(item["file_name"], extra_words=extra_words)
+        qual = f" [{item['quality']}]" if item.get("quality") else ""
+        label = f"{clean_title[:36]}{qual}"
+        if item.get("category") == "direct_link" and item.get("direct_links"):
+            kb.append([InlineKeyboardButton(label, url=item["direct_links"][0]["url"])])
+        else:
+            kb.append([InlineKeyboardButton(label, callback_data=f"get_{item['short_id']}")])
+
+    total_pages = max(1, (total + limit - 1) // limit)
+    if total_pages > 1:
+        nav_row = []
+        if page > 1:
+            nav_row.append(
+                InlineKeyboardButton("⬅️ Prev", callback_data=f"spage_{token}_{page - 1}")
+            )
+        nav_row.append(
+            InlineKeyboardButton(f"{page}/{total_pages}", callback_data="noop")
+        )
+        if page < total_pages:
+            nav_row.append(
+                InlineKeyboardButton("Next ➡️", callback_data=f"spage_{token}_{page + 1}")
+            )
+        kb.append(nav_row)
+
+    if web_url:
+        kb.append([InlineKeyboardButton("View More on Web Portal", url=web_url)])
+
+    text = f"Results for **{query}** ({total} found):"
+    markup = InlineKeyboardMarkup(kb)
+
+    if edit_message:
+        await edit_message.edit_text(text, reply_markup=markup)
+        return
+
+    sent = await client.send_message(chat_id, text, reply_markup=markup)
+    auto_del = int(gs.get("auto_delete_seconds", 300))
+    if auto_del > 0 and sent is not None:
+        delete_at = datetime.now(timezone.utc) + timedelta(seconds=auto_del)
+        await db.add_pending_delete(chat_id, sent.id, delete_at)
+
+
 def register_handlers(
     app: Any, db: Database, settings: Settings, backfill_manager: Any
 ) -> None:
     """Attach Hydrogram bot handlers for indexing, /start delivery, and /index."""
+
+    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    async def on_dm_direct_search(client: Any, message: Any) -> None:
+        if message.reply_to_message:
+            return
+        if message.from_user:
+            await db.upsert_bot_user(
+                message.from_user.id,
+                message.from_user.first_name,
+                message.from_user.username,
+            )
+        query = (message.text or "").strip()
+        if len(query) < 2 or len(query) > 80:
+            return
+        await send_bot_search_results(client, db, settings, message.chat.id, query)
 
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
@@ -232,6 +337,21 @@ def register_handlers(
             reply_markup=InlineKeyboardMarkup(kb) if kb else None,
         )
 
+    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    async def on_dm_direct_search(client: Any, message: Any) -> None:
+        if message.reply_to_message:
+            return
+        if message.from_user:
+            await db.upsert_bot_user(
+                message.from_user.id,
+                message.from_user.first_name,
+                message.from_user.username,
+            )
+        query = (message.text or "").strip()
+        if len(query) < 2 or len(query) > 80:
+            return
+        await send_bot_search_results(client, db, settings, message.chat.id, query)
+
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
         await handle_request_group_message(db, settings, message)
@@ -246,37 +366,35 @@ def register_handlers(
             )
         parts = (message.text or "").split(maxsplit=1)
         if len(parts) < 2 or not parts[1].strip():
-            await message.reply_text("Usage: `/search <movie or file name>`")
+            await message.reply_text("Usage: `/search <movie or file name>` (or just type the name directly!)")
             return
-
-        query = parts[1].strip()
-        items, total = await db.list_files(page=1, limit=5, q=query)
-        gs = await db.get_global_settings()
-        web_url = (gs.get("web_url") or settings.WEB_URL or "").strip()
-        req_url = (gs.get("request_group_url") or "https://t.me/aksearch").strip()
-
-        if not items:
-            kb = [[InlineKeyboardButton("Request in Group", url=req_url)]] if req_url else []
-            await message.reply_text(
-                f"No results found for **{query}**.",
-                reply_markup=InlineKeyboardMarkup(kb) if kb else None,
-            )
-            return
-
-        kb = []
-        for item in items:
-            label = item["file_name"][:45]
-            if item.get("category") == "direct_link" and item.get("direct_links"):
-                kb.append([InlineKeyboardButton(label, url=item["direct_links"][0]["url"])])
-            else:
-                kb.append([InlineKeyboardButton(label, callback_data=f"get_{item['short_id']}")])
-        if web_url:
-            kb.append([InlineKeyboardButton("View More on Web Portal", url=web_url)])
-
-        await message.reply_text(
-            f"Found **{total}** result(s) for `{query}` (showing top {len(items)}):",
-            reply_markup=InlineKeyboardMarkup(kb),
+        await send_bot_search_results(
+            client, db, settings, message.chat.id, parts[1].strip()
         )
+
+    @app.on_callback_query(filters.regex(r"^spage_([A-Za-z0-9]+)_(\d+)$"))
+    async def on_search_page(client: Any, callback_query: Any) -> None:
+        token = callback_query.matches[0].group(1)
+        page = int(callback_query.matches[0].group(2))
+        query = _SEARCH_QUERY_CACHE.get(token)
+        if not query:
+            await callback_query.answer("Search expired, please search again.", show_alert=True)
+            return
+        await callback_query.answer()
+        await send_bot_search_results(
+            client,
+            db,
+            settings,
+            callback_query.message.chat.id,
+            query,
+            page=page,
+            query_token=token,
+            edit_message=callback_query.message,
+        )
+
+    @app.on_callback_query(filters.regex(r"^noop$"))
+    async def on_noop(client: Any, callback_query: Any) -> None:
+        await callback_query.answer()
 
     @app.on_callback_query(filters.regex(r"^(?:verify|get)_(.+)$"))
     async def on_verify(client: Any, callback_query: Any) -> None:
@@ -289,6 +407,21 @@ def register_handlers(
             callback_query.message.chat.id,
             short_id,
         )
+
+    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    async def on_dm_direct_search(client: Any, message: Any) -> None:
+        if message.reply_to_message:
+            return
+        if message.from_user:
+            await db.upsert_bot_user(
+                message.from_user.id,
+                message.from_user.first_name,
+                message.from_user.username,
+            )
+        query = (message.text or "").strip()
+        if len(query) < 2 or len(query) > 80:
+            return
+        await send_bot_search_results(client, db, settings, message.chat.id, query)
 
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
@@ -308,6 +441,21 @@ def register_handlers(
             await message.reply_text(
                 f"You are on the **Free** plan.\nYour User ID: `{message.from_user.id}`"
             )
+
+    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    async def on_dm_direct_search(client: Any, message: Any) -> None:
+        if message.reply_to_message:
+            return
+        if message.from_user:
+            await db.upsert_bot_user(
+                message.from_user.id,
+                message.from_user.first_name,
+                message.from_user.username,
+            )
+        query = (message.text or "").strip()
+        if len(query) < 2 or len(query) > 80:
+            return
+        await send_bot_search_results(client, db, settings, message.chat.id, query)
 
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
@@ -329,6 +477,21 @@ def register_handlers(
         await message.reply_text(f"Added Premium for `{uid}` ({days} days). Expires: `{exp}`")
         await _send_log(client, db, f"Premium added: `{uid}` for `{days}` days (expires `{exp}`).")
 
+    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    async def on_dm_direct_search(client: Any, message: Any) -> None:
+        if message.reply_to_message:
+            return
+        if message.from_user:
+            await db.upsert_bot_user(
+                message.from_user.id,
+                message.from_user.first_name,
+                message.from_user.username,
+            )
+        query = (message.text or "").strip()
+        if len(query) < 2 or len(query) > 80:
+            return
+        await send_bot_search_results(client, db, settings, message.chat.id, query)
+
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
         await handle_request_group_message(db, settings, message)
@@ -348,6 +511,21 @@ def register_handlers(
             f"Removed Premium for `{uid}`." if removed else f"`{uid}` was not a Premium user."
         )
 
+    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    async def on_dm_direct_search(client: Any, message: Any) -> None:
+        if message.reply_to_message:
+            return
+        if message.from_user:
+            await db.upsert_bot_user(
+                message.from_user.id,
+                message.from_user.first_name,
+                message.from_user.username,
+            )
+        query = (message.text or "").strip()
+        if len(query) < 2 or len(query) > 80:
+            return
+        await send_bot_search_results(client, db, settings, message.chat.id, query)
+
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
         await handle_request_group_message(db, settings, message)
@@ -366,6 +544,21 @@ def register_handlers(
             f"- Total Size: `{size_gb:.2f} GB`\n"
             f"- Bot Users: `{users_count}`"
         )
+
+    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    async def on_dm_direct_search(client: Any, message: Any) -> None:
+        if message.reply_to_message:
+            return
+        if message.from_user:
+            await db.upsert_bot_user(
+                message.from_user.id,
+                message.from_user.first_name,
+                message.from_user.username,
+            )
+        query = (message.text or "").strip()
+        if len(query) < 2 or len(query) > 80:
+            return
+        await send_bot_search_results(client, db, settings, message.chat.id, query)
 
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
@@ -400,6 +593,21 @@ def register_handlers(
                 failed += 1
             await asyncio.sleep(0.05)
         await status_msg.edit_text(f"Broadcast finished! Sent: `{sent}`, Failed: `{failed}`")
+
+    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    async def on_dm_direct_search(client: Any, message: Any) -> None:
+        if message.reply_to_message:
+            return
+        if message.from_user:
+            await db.upsert_bot_user(
+                message.from_user.id,
+                message.from_user.first_name,
+                message.from_user.username,
+            )
+        query = (message.text or "").strip()
+        if len(query) < 2 or len(query) > 80:
+            return
+        await send_bot_search_results(client, db, settings, message.chat.id, query)
 
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
@@ -439,6 +647,21 @@ def register_handlers(
         await message.reply_text(
             f"Backfill started! Job ID: `{job_id}` (scanning 1..{end_msg_id})."
         )
+
+    @app.on_message(filters.private & filters.text & ~filters.regex(r"^/"))
+    async def on_dm_direct_search(client: Any, message: Any) -> None:
+        if message.reply_to_message:
+            return
+        if message.from_user:
+            await db.upsert_bot_user(
+                message.from_user.id,
+                message.from_user.first_name,
+                message.from_user.username,
+            )
+        query = (message.text or "").strip()
+        if len(query) < 2 or len(query) > 80:
+            return
+        await send_bot_search_results(client, db, settings, message.chat.id, query)
 
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
