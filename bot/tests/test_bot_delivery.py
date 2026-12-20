@@ -1,0 +1,104 @@
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+import pytest
+from mongomock_motor import AsyncMongoMockClient
+
+from app.auto_delete import process_due_deletes
+from app.bot_handlers import check_force_join, handle_file_delivery
+from app.db import Database
+
+
+class FakeUserNotParticipant(Exception):
+    pass
+
+
+class FakeClient:
+    def __init__(self, member_status_by_chat=None, fail_chats=None):
+        self.member_status_by_chat = member_status_by_chat or {}
+        self.fail_chats = fail_chats or set()
+        self.copied = []
+        self.sent_messages = []
+        self.deleted = []
+
+    async def get_chat_member(self, chat_id, user_id):
+        if chat_id in self.fail_chats:
+            raise FakeUserNotParticipant("USER_NOT_PARTICIPANT")
+        status = self.member_status_by_chat.get(chat_id, "member")
+        return SimpleNamespace(status=SimpleNamespace(value=status))
+
+    async def copy_message(self, chat_id, from_chat_id, message_id, caption=None):
+        self.copied.append((chat_id, from_chat_id, message_id, caption))
+        return SimpleNamespace(id=9001)
+
+    async def send_message(self, chat_id, text, reply_markup=None):
+        self.sent_messages.append((chat_id, text, reply_markup))
+        return SimpleNamespace(id=9002)
+
+    async def delete_messages(self, chat_id, message_ids):
+        self.deleted.append((chat_id, list(message_ids)))
+
+
+@pytest.mark.asyncio
+async def test_force_join_and_delivery_and_auto_delete():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_delivery_test"])
+    await db.ensure_indexes()
+
+    await db.upsert_channel(
+        {
+            "chat_id": -100555,
+            "title": "Updates Channel",
+            "username": "updates_chan",
+            "invite_link": "https://t.me/updates_chan",
+            "role": "force_join",
+        }
+    )
+    await db.update_global_settings({"auto_delete_seconds": 120})
+    short_id, _ = await db.upsert_file(
+        {
+            "chat_id": -100111,
+            "message_id": 25,
+            "channel_title": "Vault",
+            "channel_username": None,
+            "file_id": "fid_25",
+            "file_unique_id": "uniq_25",
+            "file_name": "Ubuntu.iso",
+            "file_size": 4096,
+            "mime_type": "application/x-iso9660-image",
+            "category": "archive",
+            "caption": "Ubuntu LTS",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    # 1. Missing or hidden file
+    tg_missing = FakeClient()
+    await handle_file_delivery(tg_missing, db, user_id=777, reply_target=777, short_id="nonexistent")
+    assert len(tg_missing.copied) == 0
+    assert "not found" in tg_missing.sent_messages[0][1].lower()
+
+    # 2. User not joined -> prompts Force Join
+    tg_unjoined = FakeClient(fail_chats={-100555})
+    missing = await check_force_join(tg_unjoined, db, user_id=777)
+    assert len(missing) == 1
+    await handle_file_delivery(tg_unjoined, db, user_id=777, reply_target=777, short_id=short_id)
+    assert len(tg_unjoined.copied) == 0
+    assert "join" in tg_unjoined.sent_messages[0][1].lower()
+    assert tg_unjoined.sent_messages[0][2] is not None
+
+    # 3. User joined -> copies file, increments clicks, schedules pending_delete
+    tg_ok = FakeClient(member_status_by_chat={-100555: "member"})
+    await handle_file_delivery(tg_ok, db, user_id=777, reply_target=777, short_id=short_id)
+    assert len(tg_ok.copied) == 1
+    assert tg_ok.copied[0][0] == 777
+    assert tg_ok.copied[0][1] == -100111
+    assert tg_ok.copied[0][2] == 25
+
+    doc = await db.get_file(short_id)
+    assert doc["clicks"] == 1
+
+    # 4. Auto-delete tick deletes only due messages
+    now = datetime.now(timezone.utc)
+    assert await process_due_deletes(tg_ok, db, now=now) == 0
+    assert await process_due_deletes(tg_ok, db, now=now + timedelta(seconds=125)) == 1
+    assert (777, [9001]) in tg_ok.deleted
