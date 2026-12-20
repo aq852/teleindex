@@ -107,11 +107,11 @@ def create_api_app(
         ):
             raise HTTPException(status_code=401, detail="Invalid admin key")
 
-    @app.get("/api/health")
+    @app.api_route("/api/health", methods=["GET", "HEAD"])
     async def health() -> dict[str, Any]:
         return {"status": "ok", "bot_username": bot_username}
 
-    @app.get("/api/public-config")
+    @app.api_route("/api/public-config", methods=["GET", "HEAD"])
     async def public_config() -> dict[str, Any]:
         gs = await db.get_global_settings()
         return {

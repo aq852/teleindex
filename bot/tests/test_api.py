@@ -437,3 +437,14 @@ async def test_admin_filter_by_channel_hidden_categories_and_direct_download():
         dl_ok = await ac.get(f"/api/download/{sid_small}")
         assert dl_ok.status_code == 200
         assert dl_ok.content == b"APKDATA"
+
+
+@pytest.mark.asyncio
+async def test_head_requests_for_uptime_monitors():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_head_test"])
+    await db.ensure_indexes()
+    api = create_api_app(db=db, settings=Settings(ADMIN_API_KEY="k"), backfill_manager=None)
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        assert (await ac.head("/api/health")).status_code == 200
+        assert (await ac.head("/api/public-config")).status_code == 200
