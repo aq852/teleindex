@@ -187,7 +187,17 @@ def register_handlers(
             f"Backfill started! Job ID: `{job_id}` (scanning 1..{end_msg_id})."
         )
 
-    @app.on_message(filters.channel & (filters.document | filters.video | filters.audio | filters.animation))
+    @app.on_message(
+        filters.channel
+        & (
+            filters.document
+            | filters.video
+            | filters.audio
+            | filters.animation
+            | filters.text
+            | filters.photo
+        )
+    )
     async def on_channel_media(client: Any, message: Any) -> None:
         sources = await db.list_channels(role="index_source")
         source_ids = {ch["chat_id"] for ch in sources}
