@@ -126,6 +126,7 @@ def create_api_app(
             "premium_channel_enabled": bool(gs.get("premium_channel_enabled", False)),
             "premium_url": gs.get("premium_url") or "",
             "has_tmdb_key": bool((gs.get("tmdb_api_key") or settings.TMDB_API_KEY or "").strip()),
+            "clean_words": gs.get("clean_words") or "",
         }
 
     @app.get("/api/premium-status")
@@ -317,9 +318,14 @@ def create_api_app(
                     {"poster_url": {"$in": [None, ""]}, "category": {"$ne": "adult"}},
                     {"short_id": 1, "file_name": 1},
                 )
+                extra_words = [
+                    w.strip() for w in (gs.get("clean_words") or "").split(",") if w.strip()
+                ]
                 async for doc in cursor:
                     sync_state["checked"] += 1
-                    meta = await fetch_tmdb_metadata(doc["file_name"], tmdb_key)
+                    meta = await fetch_tmdb_metadata(
+                        doc["file_name"], tmdb_key, extra_words=extra_words
+                    )
                     if meta and meta.get("poster_url"):
                         await db.update_file(doc["short_id"], meta)
                         sync_state["updated"] += 1

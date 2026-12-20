@@ -85,6 +85,9 @@ class BackfillManager:
             )
             gs = await self.db.get_global_settings()
             tmdb_key = (gs.get("tmdb_api_key") or self.tmdb_api_key or "").strip()
+            extra_words = [
+                w.strip() for w in (gs.get("clean_words") or "").split(",") if w.strip()
+            ]
 
             for cursor in range(start_msg_id, end_msg_id + 1, self.batch_size):
                 batch_end = min(cursor + self.batch_size - 1, end_msg_id)
@@ -97,7 +100,9 @@ class BackfillManager:
                         if is_adult_chan:
                             meta["category"] = "adult"
                         if tmdb_key and meta.get("category") != "adult":
-                            tmdb = await fetch_tmdb_metadata(meta["file_name"], tmdb_key)
+                            tmdb = await fetch_tmdb_metadata(
+                                meta["file_name"], tmdb_key, extra_words=extra_words
+                            )
                             if tmdb:
                                 meta.update(tmdb)
                         await self.db.upsert_file(meta)

@@ -164,6 +164,7 @@ export function adminUpdateSettings(
     premium_url?: string;
     tmdb_api_key?: string;
     log_channel_id?: number | null;
+    clean_words?: string;
   }
 ): Promise<PublicConfig> {
   return request('/api/admin/settings', {

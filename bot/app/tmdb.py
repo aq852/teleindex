@@ -25,9 +25,16 @@ _MENTION_RE = re.compile(r"@[A-Za-z0-9_]{2,}")
 _TMDB_CACHE: dict[tuple[str, int | None], dict[str, Any] | None] = {}
 
 
-def clean_release_title(file_name: str) -> str:
-    """Strip channel mentions, promo brackets, URLs, and clutter from a filename."""
+def clean_release_title(
+    file_name: str, extra_words: list[str] | None = None
+) -> str:
+    """Strip channel mentions, promo brackets, URLs, and custom clutter from a filename."""
     base = re.sub(r"\.[a-z0-9]{2,5}$", "", file_name, flags=re.I)
+    if extra_words:
+        for word in extra_words:
+            w = word.strip()
+            if w:
+                base = re.sub(re.escape(w), " ", base, flags=re.I)
     base = _BRACKET_PROMO_RE.sub(" ", base)
     base = _PROMO_PREFIX_RE.sub("", base)
     base = _MENTION_RE.sub(" ", base)
@@ -36,9 +43,11 @@ def clean_release_title(file_name: str) -> str:
     return base or file_name
 
 
-def extract_tmdb_query(file_name: str) -> tuple[str, int | None]:
+def extract_tmdb_query(
+    file_name: str, extra_words: list[str] | None = None
+) -> tuple[str, int | None]:
     """Extract clean (title, year) from a release filename for TMDB search."""
-    base = clean_release_title(file_name)
+    base = clean_release_title(file_name, extra_words=extra_words)
 
     year: int | None = None
     ym = _YEAR_RE.search(base)
@@ -59,13 +68,13 @@ def extract_tmdb_query(file_name: str) -> tuple[str, int | None]:
 
 
 async def fetch_tmdb_metadata(
-    file_name: str, api_key: str
+    file_name: str, api_key: str, extra_words: list[str] | None = None
 ) -> dict[str, Any] | None:
     """Fetch poster, rating, and overview from TMDB with in-memory caching."""
     if not api_key or not api_key.strip():
         return None
 
-    title, year = extract_tmdb_query(file_name)
+    title, year = extract_tmdb_query(file_name, extra_words=extra_words)
     cache_key = (title.lower(), year)
     if cache_key in _TMDB_CACHE:
         return _TMDB_CACHE[cache_key]

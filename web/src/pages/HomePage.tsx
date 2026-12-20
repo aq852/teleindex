@@ -177,8 +177,23 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
     return files.filter((f) => set.has(f.short_id));
   }, [files, category, watchlistIds]);
 
-  const groupedByTitle = useMemo(() => groupFilesByTitle(visibleFiles), [visibleFiles]);
-  const trendingGrouped = useMemo(() => groupFilesByTitle(trending), [trending]);
+  const extraWords = useMemo(
+    () =>
+      (config.clean_words || '')
+        .split(',')
+        .map((w) => w.trim())
+        .filter(Boolean),
+    [config.clean_words]
+  );
+
+  const groupedByTitle = useMemo(
+    () => groupFilesByTitle(visibleFiles, extraWords),
+    [visibleFiles, extraWords]
+  );
+  const trendingGrouped = useMemo(
+    () => groupFilesByTitle(trending, extraWords),
+    [trending, extraWords]
+  );
   const requestUrl = config.request_group_url || 'https://t.me/aksearch';
   const groups =
     sort === 'largest'

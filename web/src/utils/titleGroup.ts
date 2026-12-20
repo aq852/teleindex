@@ -32,7 +32,11 @@ const MENTION_RE = /@[A-Za-z0-9_]{2,}/g;
 const CUT_TOKENS_RE =
   /\b(2160p|4k|1080p|720p|480p|360p|web-?dl|webrip|bluray|bdrip|hdrip|dvdrip|hdtv|amzn|nf|jhs|ds4k|hevc|x265|x264|h\.?265|h\.?264|av1|10bit|8bit|ddp?5\.?1|ddp?2\.?0|aac\d*\.?\d*|esub|multi|dual|hindi|english|tamil|telugu|malayalam|kannada)\b/i;
 
-export function parseFileTitle(fileName: string, caption?: string | null): ParsedTitleInfo {
+export function parseFileTitle(
+  fileName: string,
+  caption?: string | null,
+  extraWords: string[] = []
+): ParsedTitleInfo {
   const combined = `${fileName} ${caption || ''}`;
   const qMatch = combined.match(QUALITY_RE);
   const quality = qMatch
@@ -49,8 +53,15 @@ export function parseFileTitle(fileName: string, caption?: string | null): Parse
       ? partMatch[1].replace(/\s+/g, ' ')
       : null;
 
-  // Strip extension, channel mentions, promo brackets, and normalize dots/underscores
+  // Strip extension, custom clean words, channel mentions, promo brackets, and normalize dots/underscores
   let base = fileName.replace(/\.[a-z0-9]{2,5}$/i, '');
+  for (const raw of extraWords) {
+    const w = raw.trim();
+    if (w) {
+      const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      base = base.replace(new RegExp(escaped, 'gi'), ' ');
+    }
+  }
   base = base.replace(BRACKET_PROMO_RE, ' ').replace(PROMO_PREFIX_RE, '').replace(MENTION_RE, ' ');
   base = base.replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -76,11 +87,14 @@ export function parseFileTitle(fileName: string, caption?: string | null): Parse
   return { cleanTitle: base, groupKey: groupKey || fileName.toLowerCase(), quality, tag };
 }
 
-export function groupFilesByTitle(items: FileItem[]): GroupedFileItem[] {
+export function groupFilesByTitle(
+  items: FileItem[],
+  extraWords: string[] = []
+): GroupedFileItem[] {
   const map = new Map<string, GroupedFileItem>();
 
   for (const item of items) {
-    const parsed = parseFileTitle(item.file_name, item.caption);
+    const parsed = parseFileTitle(item.file_name, item.caption, extraWords);
     const key = `${item.category}:${parsed.groupKey}`;
     const existing = map.get(key);
 

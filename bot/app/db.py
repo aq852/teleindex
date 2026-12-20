@@ -358,6 +358,7 @@ class Database:
                     "premium_url": "",
                     "tmdb_api_key": "",
                     "log_channel_id": None,
+                    "clean_words": "",
                 }
             },
             upsert=True,
@@ -375,6 +376,7 @@ class Database:
         doc.setdefault("premium_url", "")
         doc.setdefault("tmdb_api_key", "")
         doc.setdefault("log_channel_id", None)
+        doc.setdefault("clean_words", "")
         return doc
 
     async def update_global_settings(self, updates: dict[str, Any]) -> dict[str, Any]:

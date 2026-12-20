@@ -466,8 +466,13 @@ def register_handlers(
                 meta["category"] = "adult"
             gs = await db.get_global_settings()
             tmdb_key = (gs.get("tmdb_api_key") or settings.TMDB_API_KEY or "").strip()
+            extra_words = [
+                w.strip() for w in (gs.get("clean_words") or "").split(",") if w.strip()
+            ]
             if tmdb_key and meta.get("category") != "adult":
-                tmdb = await fetch_tmdb_metadata(meta["file_name"], tmdb_key)
+                tmdb = await fetch_tmdb_metadata(
+                    meta["file_name"], tmdb_key, extra_words=extra_words
+                )
                 if tmdb:
                     meta.update(tmdb)
             short_id, created = await db.upsert_file(meta)

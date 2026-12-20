@@ -17,6 +17,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [requestGroupUrl, setRequestGroupUrl] = useState('https://t.me/aksearch');
   const [tmdbApiKey, setTmdbApiKey] = useState('');
   const [logChannelId, setLogChannelId] = useState('');
+  const [cleanWords, setCleanWords] = useState('');
   const [premiumChannelEnabled, setPremiumChannelEnabled] = useState(false);
   const [premiumUrl, setPremiumUrl] = useState('');
   const [saved, setSaved] = useState(false);
@@ -37,6 +38,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setRequestGroupUrl(cfg.request_group_url || 'https://t.me/aksearch');
       setTmdbApiKey(cfg.tmdb_api_key || '');
       setLogChannelId(cfg.log_channel_id ? String(cfg.log_channel_id) : '');
+      setCleanWords(cfg.clean_words || '');
       setPremiumChannelEnabled(Boolean(cfg.premium_channel_enabled));
       setPremiumUrl(cfg.premium_url || '');
     });
@@ -74,6 +76,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       request_group_url: requestGroupUrl,
       tmdb_api_key: tmdbApiKey,
       log_channel_id: logChannelId.trim() ? Number(logChannelId.trim()) : null,
+      clean_words: cleanWords,
       premium_channel_enabled: premiumChannelEnabled,
       premium_url: premiumUrl,
     });
@@ -225,6 +228,17 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           value={logChannelId}
           onChange={(e) => setLogChannelId(e.target.value)}
           placeholder="-1001234567890"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-xs font-medium text-slate-400">
+          Custom Clean / Blocked Words (comma-separated — auto-removed from titles &amp; TMDB search)
+        </label>
+        <input
+          value={cleanWords}
+          onChange={(e) => setCleanWords(e.target.value)}
+          placeholder="4kHdHub, Vegamovies, FilmyZilla, @MyPromo"
           className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
         />
       </div>
