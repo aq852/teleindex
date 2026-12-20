@@ -20,21 +20,32 @@ _SEARCH_QUERY_CACHE: dict[str, str] = {}
 _LAST_ACTION_AT: dict[tuple[str, int], float] = {}
 
 
-def check_rate_limit(
+def get_rate_limit_remaining(
     action: str, user_id: int, cooldown_seconds: int, admin_ids: set[int] | None = None
 ) -> int:
     """Return remaining cooldown seconds if rate-limited, or 0 if allowed."""
     if cooldown_seconds <= 0 or (admin_ids and user_id in admin_ids):
         return 0
     now = time.monotonic()
-    key = (action, user_id)
-    prev = _LAST_ACTION_AT.get(key)
+    prev = _LAST_ACTION_AT.get((action, user_id))
     if prev is not None:
         elapsed = now - prev
         if elapsed < cooldown_seconds:
             return max(1, int(cooldown_seconds - elapsed + 0.99))
-    _LAST_ACTION_AT[key] = now
     return 0
+
+
+def record_rate_limit(action: str, user_id: int) -> None:
+    _LAST_ACTION_AT[(action, user_id)] = time.monotonic()
+
+
+def check_rate_limit(
+    action: str, user_id: int, cooldown_seconds: int, admin_ids: set[int] | None = None
+) -> int:
+    rem = get_rate_limit_remaining(action, user_id, cooldown_seconds, admin_ids)
+    if rem == 0:
+        record_rate_limit(action, user_id)
+    return rem
 
 
 def _channel_join_url(channel: dict[str, Any]) -> str | None:
@@ -79,7 +90,7 @@ async def handle_file_delivery(
 ) -> None:
     """Verify Force Join, copy file to user DM, and schedule auto-delete."""
     settings = await db.get_global_settings()
-    wait_sec = check_rate_limit(
+    wait_sec = get_rate_limit_remaining(
         "delivery", user_id, int(settings.get("rate_limit_seconds", 10)), admin_ids
     )
     if wait_sec > 0:
@@ -162,6 +173,7 @@ async def handle_file_delivery(
         return
 
     await db.increment_clicks(short_id)
+    record_rate_limit("delivery", user_id)
 
     if delete_after > 0 and sent is not None:
         delete_at = datetime.now(timezone.utc) + timedelta(seconds=delete_after)
