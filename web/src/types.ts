@@ -30,6 +30,11 @@ export interface FileItem {
   direct_links?: DirectLinkItem[];
   quality?: string | null;
   audio_tags?: string[];
+  poster_url?: string | null;
+  backdrop_url?: string | null;
+  tmdb_title?: string | null;
+  tmdb_rating?: number | null;
+  tmdb_overview?: string | null;
   message_date: string;
   indexed_at: string;
   hidden: boolean;
@@ -43,6 +48,9 @@ export interface PublicConfig {
   site_subtitle: string;
   auto_delete_seconds: number;
   bot_username: string;
+  welcome_message?: string;
+  web_url?: string;
+  request_group_url?: string;
 }
 
 export interface StatsResponse {

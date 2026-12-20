@@ -70,7 +70,15 @@ def create_api_app(
             ),
             "auto_delete_seconds": gs.get("auto_delete_seconds", 300),
             "bot_username": bot_username,
+            "welcome_message": gs.get("welcome_message", ""),
+            "web_url": gs.get("web_url") or settings.WEB_URL,
+            "request_group_url": gs.get("request_group_url") or "https://t.me/aksearch",
         }
+
+    @app.get("/api/trending")
+    async def get_trending(limit: int = Query(default=12, ge=1, le=30)) -> list[dict[str, Any]]:
+        items = await db.get_trending_files(limit=limit)
+        return [_enrich_file(item, bot_username) for item in items]
 
     @app.get("/api/files")
     async def list_files(

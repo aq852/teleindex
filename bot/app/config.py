@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     ALLOWED_ORIGINS: str = "*"
     PORT: int = 8000
     SESSION_NAME: str = "teleindex_bot"
+    TMDB_API_KEY: str = ""
+    WEB_URL: str = ""
 
     @property
     def admin_id_set(self) -> set[int]:

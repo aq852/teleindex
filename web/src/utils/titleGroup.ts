@@ -14,6 +14,9 @@ export interface GroupedFileItem {
   latestDate: string;
   qualities: string[];
   totalSize: number;
+  posterUrl?: string | null;
+  rating?: number | null;
+  overview?: string | null;
   primary: FileItem;
   variants: FileItem[];
 }
@@ -78,12 +81,24 @@ export function groupFilesByTitle(items: FileItem[]): GroupedFileItem[] {
         latestDate: item.message_date,
         qualities: parsed.quality ? [parsed.quality] : [],
         totalSize: item.file_size,
+        posterUrl: item.poster_url || null,
+        rating: item.tmdb_rating || null,
+        overview: item.tmdb_overview || null,
         primary: item,
         variants: [item],
       });
     } else {
       existing.variants.push(item);
       existing.totalSize += item.file_size;
+      if (!existing.posterUrl && item.poster_url) {
+        existing.posterUrl = item.poster_url;
+      }
+      if (!existing.rating && item.tmdb_rating) {
+        existing.rating = item.tmdb_rating;
+      }
+      if (!existing.overview && item.tmdb_overview) {
+        existing.overview = item.tmdb_overview;
+      }
       if (parsed.quality && !existing.qualities.includes(parsed.quality)) {
         existing.qualities.push(parsed.quality);
       }

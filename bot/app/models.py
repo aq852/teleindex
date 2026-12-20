@@ -66,6 +66,9 @@ class SettingsUpdateIn(BaseModel):
     auto_delete_seconds: int | None = Field(default=None, ge=0, le=86400)
     site_title: str | None = Field(default=None, min_length=1, max_length=80)
     site_subtitle: str | None = Field(default=None, max_length=200)
+    welcome_message: str | None = Field(default=None, max_length=1500)
+    web_url: str | None = Field(default=None, max_length=300)
+    request_group_url: str | None = Field(default=None, max_length=300)
 
 
 class FileUpdateIn(BaseModel):

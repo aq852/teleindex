@@ -5,6 +5,7 @@ from typing import Any
 
 from app.db import Database
 from app.extractor import extract_file_metadata
+from app.tmdb import fetch_tmdb_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -12,10 +13,17 @@ logger = logging.getLogger(__name__)
 class BackfillManager:
     """Manages historical channel indexing jobs using batched get_messages."""
 
-    def __init__(self, client: Any, db: Database, batch_size: int = 200) -> None:
+    def __init__(
+        self,
+        client: Any,
+        db: Database,
+        batch_size: int = 200,
+        tmdb_api_key: str = "",
+    ) -> None:
         self.client = client
         self.db = db
         self.batch_size = batch_size
+        self.tmdb_api_key = tmdb_api_key
         self.tasks: dict[str, asyncio.Task[None]] = {}
 
     async def start_job(
@@ -79,6 +87,12 @@ class BackfillManager:
                 for msg in messages:
                     meta = extract_file_metadata(msg)
                     if meta:
+                        if self.tmdb_api_key:
+                            tmdb = await fetch_tmdb_metadata(
+                                meta["file_name"], self.tmdb_api_key
+                            )
+                            if tmdb:
+                                meta.update(tmdb)
                         await self.db.upsert_file(meta)
                         indexed_count += 1
                     else:

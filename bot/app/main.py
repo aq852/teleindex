@@ -39,7 +39,9 @@ async def run() -> None:
             bot_token=settings.BOT_TOKEN,
             in_memory=True,
         )
-        backfill_manager = BackfillManager(tg_client, db)
+        backfill_manager = BackfillManager(
+            tg_client, db, tmdb_api_key=settings.TMDB_API_KEY
+        )
         register_handlers(tg_client, db, settings, backfill_manager)
         await tg_client.start()
         me = await tg_client.get_me()

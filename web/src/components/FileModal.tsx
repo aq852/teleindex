@@ -1,4 +1,4 @@
-import { Clock, ExternalLink, HardDrive, Link2, Send, X } from 'lucide-react';
+import { Clock, ExternalLink, HardDrive, Link2, Send, Star, X } from 'lucide-react';
 import { formatBytes } from '../utils/format';
 import { parseFileTitle, type GroupedFileItem } from '../utils/titleGroup';
 
@@ -31,20 +31,40 @@ export function FileModal({ group, autoDeleteSeconds, onClose }: FileModalProps)
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-block rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-sky-500">
-                {group.category}
-              </span>
-              {isMulti && (
-                <span className="text-xs font-medium text-slate-400">
-                  {group.variants.length} versions available
+          <div className="flex min-w-0 items-start gap-3.5">
+            {group.posterUrl && (
+              <img
+                src={group.posterUrl}
+                alt={group.cleanTitle}
+                className="h-24 w-16 shrink-0 rounded-xl object-cover shadow"
+              />
+            )}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-block rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-sky-500">
+                  {group.category}
                 </span>
+                {group.rating && (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400">
+                    <Star className="h-3.5 w-3.5 fill-amber-400" />
+                    {group.rating}
+                  </span>
+                )}
+                {isMulti && (
+                  <span className="text-xs font-medium text-slate-400">
+                    {group.variants.length} versions available
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-2 break-words text-lg font-bold text-slate-900 dark:text-slate-100">
+                {group.cleanTitle}
+              </h2>
+              {group.overview && (
+                <p className="mt-1.5 line-clamp-3 text-xs text-slate-500 dark:text-slate-400">
+                  {group.overview}
+                </p>
               )}
             </div>
-            <h2 className="mt-2 break-words text-lg font-bold text-slate-900 dark:text-slate-100">
-              {group.cleanTitle}
-            </h2>
           </div>
           <button
             onClick={onClose}

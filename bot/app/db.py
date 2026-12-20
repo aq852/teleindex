@@ -17,6 +17,7 @@ class Database:
         self.settings = db["settings"]
         self.index_jobs = db["index_jobs"]
         self.pending_deletes = db["pending_deletes"]
+        self.bot_users = db["bot_users"]
 
     async def ensure_indexes(self) -> None:
         await self.files.create_index("short_id", unique=True)
@@ -28,6 +29,7 @@ class Database:
         await self.channels.create_index("chat_id", unique=True)
         await self.index_jobs.create_index("job_id", unique=True)
         await self.pending_deletes.create_index("delete_at")
+        await self.bot_users.create_index("user_id", unique=True)
 
     async def upsert_file(self, doc: dict[str, Any]) -> tuple[str, bool]:
         now = datetime.now(timezone.utc)
@@ -53,6 +55,11 @@ class Database:
                         "direct_links": doc.get("direct_links", []),
                         "quality": doc.get("quality"),
                         "audio_tags": doc.get("audio_tags", []),
+                        "poster_url": doc.get("poster_url"),
+                        "backdrop_url": doc.get("backdrop_url"),
+                        "tmdb_title": doc.get("tmdb_title"),
+                        "tmdb_rating": doc.get("tmdb_rating"),
+                        "tmdb_overview": doc.get("tmdb_overview"),
                         "message_date": doc.get("message_date", now),
                     }
                 },
@@ -76,6 +83,11 @@ class Database:
             "direct_links": doc.get("direct_links", []),
             "quality": doc.get("quality"),
             "audio_tags": doc.get("audio_tags", []),
+            "poster_url": doc.get("poster_url"),
+            "backdrop_url": doc.get("backdrop_url"),
+            "tmdb_title": doc.get("tmdb_title"),
+            "tmdb_rating": doc.get("tmdb_rating"),
+            "tmdb_overview": doc.get("tmdb_overview"),
             "message_date": doc.get("message_date", now),
             "indexed_at": now,
             "hidden": False,
@@ -196,6 +208,41 @@ class Database:
         res = await self.channels.delete_one({"chat_id": chat_id})
         return res.deleted_count > 0
 
+    async def get_trending_files(self, limit: int = 12) -> list[dict[str, Any]]:
+        cursor = (
+            self.files.find(
+                {"hidden": {"$ne": True}, "clicks": {"$gt": 0}},
+                {"_id": 0},
+            )
+            .sort([("clicks", DESCENDING), ("message_date", DESCENDING)])
+            .limit(limit)
+        )
+        return await cursor.to_list(length=limit)
+
+    async def upsert_bot_user(
+        self, user_id: int, first_name: str | None = None, username: str | None = None
+    ) -> None:
+        now = datetime.now(timezone.utc)
+        await self.bot_users.update_one(
+            {"user_id": user_id},
+            {
+                "$set": {
+                    "first_name": first_name,
+                    "username": username,
+                    "last_seen": now,
+                },
+                "$setOnInsert": {"joined_at": now},
+            },
+            upsert=True,
+        )
+
+    async def list_bot_user_ids(self) -> list[int]:
+        docs = await self.bot_users.find({}, {"user_id": 1, "_id": 0}).to_list(length=100000)
+        return [d["user_id"] for d in docs if "user_id" in d]
+
+    async def count_bot_users(self) -> int:
+        return await self.bot_users.count_documents({})
+
     async def get_global_settings(self) -> dict[str, Any]:
         doc = await self.settings.find_one_and_update(
             {"_id": "global"},
@@ -205,12 +252,25 @@ class Database:
                     "auto_delete_seconds": 300,
                     "site_title": "TeleIndex",
                     "site_subtitle": "Fast, searchable Telegram file archive",
+                    "welcome_message": (
+                        "Welcome to **{site_title}**!\n\n"
+                        "Browse and search all indexed files on our web portal, "
+                        "or type `/search <movie or file name>` right here."
+                    ),
+                    "web_url": "",
+                    "request_group_url": "https://t.me/aksearch",
                 }
             },
             upsert=True,
             return_document=ReturnDocument.AFTER,
         )
         doc.pop("_id", None)
+        doc.setdefault(
+            "welcome_message",
+            "Welcome to **{site_title}**!\n\nBrowse and search all indexed files on our web portal, or type `/search <movie or file name>` right here.",
+        )
+        doc.setdefault("web_url", "")
+        doc.setdefault("request_group_url", "https://t.me/aksearch")
         return doc
 
     async def update_global_settings(self, updates: dict[str, Any]) -> dict[str, Any]:

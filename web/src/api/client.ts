@@ -21,6 +21,10 @@ export function fetchPublicConfig(): Promise<PublicConfig> {
   return request<PublicConfig>('/api/public-config');
 }
 
+export function fetchTrending(): Promise<FileItem[]> {
+  return request<FileItem[]>('/api/trending');
+}
+
 export function fetchStats(): Promise<StatsResponse> {
   return request<StatsResponse>('/api/stats');
 }
@@ -110,6 +114,9 @@ export function adminUpdateSettings(
     auto_delete_seconds?: number;
     site_title?: string;
     site_subtitle?: string;
+    welcome_message?: string;
+    web_url?: string;
+    request_group_url?: string;
   }
 ): Promise<PublicConfig> {
   return request('/api/admin/settings', {

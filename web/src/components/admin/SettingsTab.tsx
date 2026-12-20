@@ -6,6 +6,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [siteTitle, setSiteTitle] = useState('TeleIndex');
   const [siteSubtitle, setSiteSubtitle] = useState('');
   const [autoDeleteSeconds, setAutoDeleteSeconds] = useState(300);
+  const [welcomeMessage, setWelcomeMessage] = useState('');
+  const [webUrl, setWebUrl] = useState('');
+  const [requestGroupUrl, setRequestGroupUrl] = useState('https://t.me/aksearch');
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -13,6 +16,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setSiteTitle(cfg.site_title);
       setSiteSubtitle(cfg.site_subtitle);
       setAutoDeleteSeconds(cfg.auto_delete_seconds);
+      setWelcomeMessage(cfg.welcome_message || '');
+      setWebUrl(cfg.web_url || '');
+      setRequestGroupUrl(cfg.request_group_url || 'https://t.me/aksearch');
     });
   }, []);
 
@@ -23,6 +29,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       site_title: siteTitle,
       site_subtitle: siteSubtitle,
       auto_delete_seconds: Number(autoDeleteSeconds),
+      welcome_message: welcomeMessage,
+      web_url: webUrl,
+      request_group_url: requestGroupUrl,
     });
     setSaved(true);
   };
@@ -58,6 +67,39 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           max={86400}
           value={autoDeleteSeconds}
           onChange={(e) => setAutoDeleteSeconds(Number(e.target.value))}
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-xs font-medium text-slate-400">
+          Bot /start Welcome Message (supports {'{site_title}'})
+        </label>
+        <textarea
+          rows={3}
+          value={welcomeMessage}
+          onChange={(e) => setWelcomeMessage(e.target.value)}
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-xs font-medium text-slate-400">
+          Web Portal URL (for Bot /start & /search buttons)
+        </label>
+        <input
+          value={webUrl}
+          onChange={(e) => setWebUrl(e.target.value)}
+          placeholder="https://akmovieverse-teleindex.cloud.mistral.run"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-xs font-medium text-slate-400">
+          Request Group Link
+        </label>
+        <input
+          value={requestGroupUrl}
+          onChange={(e) => setRequestGroupUrl(e.target.value)}
+          placeholder="https://t.me/aksearch"
           className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
         />
       </div>

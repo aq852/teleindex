@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Database as DbIcon,
+  Flame,
   LayoutGrid,
   List,
+  MessageSquarePlus,
   Moon,
   Search,
   Settings,
   Sun,
 } from 'lucide-react';
-import { fetchFiles, fetchPublicConfig, fetchStats } from '../api/client';
+import { fetchFiles, fetchPublicConfig, fetchStats, fetchTrending } from '../api/client';
 import { FileCard } from '../components/FileCard';
 import { FileModal } from '../components/FileModal';
 import type { FileItem, PublicConfig, StatsResponse } from '../types';
@@ -41,8 +43,10 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
     site_subtitle: 'Fast, searchable Telegram file archive',
     auto_delete_seconds: 300,
     bot_username: '',
+    request_group_url: 'https://t.me/aksearch',
   });
   const [stats, setStats] = useState<StatsResponse | null>(null);
+  const [trending, setTrending] = useState<FileItem[]>([]);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -66,6 +70,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
   useEffect(() => {
     fetchPublicConfig().then(setConfig).catch(() => {});
     fetchStats().then(setStats).catch(() => {});
+    fetchTrending().then(setTrending).catch(() => {});
   }, []);
 
   const effectiveQuery = useMemo(() => {
@@ -96,6 +101,8 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
   }, [page, effectiveQuery, category, sort]);
 
   const groupedByTitle = useMemo(() => groupFilesByTitle(files), [files]);
+  const trendingGrouped = useMemo(() => groupFilesByTitle(trending), [trending]);
+  const requestUrl = config.request_group_url || 'https://t.me/aksearch';
   const groups =
     sort === 'largest'
       ? [{ label: 'Sorted by Size' as const, items: groupedByTitle }]
@@ -123,6 +130,15 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
                 <span>{formatBytes(stats.total_size)}</span>
               </div>
             )}
+            <a
+              href={requestUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-sky-500"
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Request</span>
+            </a>
             <button
               onClick={onToggleDark}
               title="Toggle theme"
@@ -247,11 +263,38 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin }: HomePageProps)
               No files found
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Try a different search term or filter, or index a channel from the Admin panel.
+              Try a different search term or filter, or request this file in our group.
             </p>
+            <a
+              href={requestUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-500"
+            >
+              <MessageSquarePlus className="h-4 w-4" />
+              Request in Telegram Group
+            </a>
           </div>
         ) : (
           <div className="space-y-8">
+            {page === 1 && !effectiveQuery && category === 'all' && trendingGrouped.length > 0 && (
+              <section>
+                <div className="mb-3 flex items-center gap-2">
+                  <Flame className="h-4 w-4 text-amber-400" />
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-400">
+                    Trending Now
+                  </h2>
+                  <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                </div>
+                <div className="no-scrollbar flex gap-3 overflow-x-auto pb-2">
+                  {trendingGrouped.slice(0, 8).map((item) => (
+                    <div key={`trend-${item.groupKey}`} className="w-64 shrink-0">
+                      <FileCard group={item} viewMode="grid" onSelect={setSelectedGroup} />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
             {groups.map((group) => (
               <section key={group.label}>
                 <div className="mb-3 flex items-center gap-2">

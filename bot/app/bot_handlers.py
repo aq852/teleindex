@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -8,6 +9,7 @@ from hydrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from app.config import Settings
 from app.db import Database
 from app.extractor import extract_file_metadata, parse_telegram_link
+from app.tmdb import fetch_tmdb_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +128,12 @@ def register_handlers(
 
     @app.on_message(filters.command("start") & filters.private)
     async def on_start(client: Any, message: Any) -> None:
+        if message.from_user:
+            await db.upsert_bot_user(
+                message.from_user.id,
+                message.from_user.first_name,
+                message.from_user.username,
+            )
         parts = (message.text or "").split(maxsplit=1)
         if len(parts) == 2 and parts[1].startswith("file_"):
             short_id = parts[1][5:].strip()
@@ -135,12 +143,69 @@ def register_handlers(
             return
 
         gs = await db.get_global_settings()
+        site_title = gs.get("site_title", "TeleIndex")
+        raw_welcome = gs.get("welcome_message") or (
+            f"Welcome to **{site_title}**!\n\n"
+            "Browse and search all indexed files on our web portal, or type `/search <name>` right here."
+        )
+        welcome_text = raw_welcome.replace("{site_title}", site_title)
+
+        kb = []
+        web_url = (gs.get("web_url") or settings.WEB_URL or "").strip()
+        req_url = (gs.get("request_group_url") or "https://t.me/aksearch").strip()
+        if web_url:
+            kb.append([InlineKeyboardButton("Open Web Portal", url=web_url)])
+        if req_url:
+            kb.append([InlineKeyboardButton("Request Movie / File", url=req_url)])
+
         await message.reply_text(
-            f"Welcome to **{gs.get('site_title', 'TeleIndex')}**!\n"
-            "Browse and search indexed files on the web portal, then tap **Get via Bot** to receive any file here."
+            welcome_text,
+            reply_markup=InlineKeyboardMarkup(kb) if kb else None,
         )
 
-    @app.on_callback_query(filters.regex(r"^verify_(.+)$"))
+    @app.on_message(filters.command("search") & filters.private)
+    async def on_search(client: Any, message: Any) -> None:
+        if message.from_user:
+            await db.upsert_bot_user(
+                message.from_user.id,
+                message.from_user.first_name,
+                message.from_user.username,
+            )
+        parts = (message.text or "").split(maxsplit=1)
+        if len(parts) < 2 or not parts[1].strip():
+            await message.reply_text("Usage: `/search <movie or file name>`")
+            return
+
+        query = parts[1].strip()
+        items, total = await db.list_files(page=1, limit=5, q=query)
+        gs = await db.get_global_settings()
+        web_url = (gs.get("web_url") or settings.WEB_URL or "").strip()
+        req_url = (gs.get("request_group_url") or "https://t.me/aksearch").strip()
+
+        if not items:
+            kb = [[InlineKeyboardButton("Request in Group", url=req_url)]] if req_url else []
+            await message.reply_text(
+                f"No results found for **{query}**.",
+                reply_markup=InlineKeyboardMarkup(kb) if kb else None,
+            )
+            return
+
+        kb = []
+        for item in items:
+            label = item["file_name"][:45]
+            if item.get("category") == "direct_link" and item.get("direct_links"):
+                kb.append([InlineKeyboardButton(label, url=item["direct_links"][0]["url"])])
+            else:
+                kb.append([InlineKeyboardButton(label, callback_data=f"get_{item['short_id']}")])
+        if web_url:
+            kb.append([InlineKeyboardButton("View More on Web Portal", url=web_url)])
+
+        await message.reply_text(
+            f"Found **{total}** result(s) for `{query}` (showing top {len(items)}):",
+            reply_markup=InlineKeyboardMarkup(kb),
+        )
+
+    @app.on_callback_query(filters.regex(r"^(?:verify|get)_(.+)$"))
     async def on_verify(client: Any, callback_query: Any) -> None:
         short_id = callback_query.matches[0].group(1)
         await callback_query.answer()
@@ -151,6 +216,51 @@ def register_handlers(
             callback_query.message.chat.id,
             short_id,
         )
+
+    @app.on_message(filters.command("stats") & filters.private)
+    async def on_stats_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        stats = await db.get_stats()
+        users_count = await db.count_bot_users()
+        size_gb = stats["total_size"] / (1024 ** 3)
+        await message.reply_text(
+            f"**TeleIndex Stats**\n"
+            f"- Indexed Files: `{stats['total_files']}`\n"
+            f"- Total Size: `{size_gb:.2f} GB`\n"
+            f"- Bot Users: `{users_count}`"
+        )
+
+    @app.on_message(filters.command("broadcast") & filters.private)
+    async def on_broadcast_cmd(client: Any, message: Any) -> None:
+        if not message.from_user or message.from_user.id not in settings.admin_id_set:
+            await message.reply_text("Unauthorized.")
+            return
+        if not message.reply_to_message:
+            await message.reply_text("Reply to any message with `/broadcast` to send it to all bot users.")
+            return
+
+        user_ids = await db.list_bot_user_ids()
+        status_msg = await message.reply_text(f"Broadcasting to {len(user_ids)} users...")
+        sent = 0
+        failed = 0
+        for uid in user_ids:
+            try:
+                await message.reply_to_message.copy(uid)
+                sent += 1
+            except Exception as exc:
+                if "flood" in type(exc).__name__.lower() and hasattr(exc, "value"):
+                    await asyncio.sleep(int(getattr(exc, "value", 2)) + 1)
+                    try:
+                        await message.reply_to_message.copy(uid)
+                        sent += 1
+                        continue
+                    except Exception:
+                        pass
+                failed += 1
+            await asyncio.sleep(0.05)
+        await status_msg.edit_text(f"Broadcast finished! Sent: `{sent}`, Failed: `{failed}`")
 
     @app.on_message(filters.command("index") & filters.private)
     async def on_index_cmd(client: Any, message: Any) -> None:
@@ -205,6 +315,10 @@ def register_handlers(
             return
         meta = extract_file_metadata(message)
         if meta:
+            if settings.TMDB_API_KEY:
+                tmdb = await fetch_tmdb_metadata(meta["file_name"], settings.TMDB_API_KEY)
+                if tmdb:
+                    meta.update(tmdb)
             short_id, created = await db.upsert_file(meta)
             logger.info(
                 "Auto-indexed file %s (short_id=%s, created=%s) from chat %s",

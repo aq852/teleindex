@@ -126,3 +126,37 @@ async def test_admin_key_fail_closed_and_api_404(tmp_path):
         res_spa = await ac.get("/some-route")
         assert res_spa.status_code == 200
         assert "SPA" in res_spa.text
+
+
+@pytest.mark.asyncio
+async def test_trending_and_request_group_config():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_trending_test"])
+    await db.ensure_indexes()
+
+    sid, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 1,
+            "file_id": "f1",
+            "file_unique_id": "u1",
+            "file_name": "Top.Movie.2026.1080p.mkv",
+            "file_size": 5000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    await db.increment_clicks(sid)
+    await db.upsert_bot_user(999, "Amit", "amit")
+    assert await db.count_bot_users() == 1
+
+    settings = Settings(ADMIN_API_KEY="key", ALLOWED_ORIGINS="*")
+    api = create_api_app(db=db, settings=settings, backfill_manager=None, bot_username="bot")
+
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        cfg = (await ac.get("/api/public-config")).json()
+        assert cfg["request_group_url"] == "https://t.me/aksearch"
+
+        trending = (await ac.get("/api/trending")).json()
+        assert len(trending) == 1
+        assert trending[0]["short_id"] == sid
