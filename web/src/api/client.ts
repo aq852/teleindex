@@ -80,6 +80,8 @@ export function adminAddChannel(
     invite_link?: string | null;
     role: 'index_source' | 'force_join' | 'both';
     is_adult?: boolean;
+    show_channel_link?: boolean;
+    show_on_homepage?: boolean;
   }
 ): Promise<ChannelItem> {
   return request('/api/admin/channels', {
@@ -132,6 +134,7 @@ export function adminUpdateSettings(
   adminKey: string,
   payload: {
     auto_delete_seconds?: number;
+    premium_auto_delete_seconds?: number;
     site_title?: string;
     site_subtitle?: string;
     welcome_message?: string;

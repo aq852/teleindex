@@ -42,12 +42,14 @@ export interface FileItem {
   clicks: number;
   bot_link: string;
   channel_link: string;
+  show_channel_link?: boolean;
 }
 
 export interface PublicConfig {
   site_title: string;
   site_subtitle: string;
   auto_delete_seconds: number;
+  premium_auto_delete_seconds?: number;
   bot_username: string;
   welcome_message?: string;
   web_url?: string;
@@ -71,6 +73,8 @@ export interface ChannelItem {
   invite_link?: string | null;
   role: 'index_source' | 'force_join' | 'both';
   is_adult?: boolean;
+  show_channel_link?: boolean;
+  show_on_homepage?: boolean;
   added_at: string;
 }
 

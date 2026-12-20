@@ -291,3 +291,45 @@ async def test_premium_users_expiry_and_unlock():
         )
         status_after = (await ac.get("/api/premium-status?user_id=888")).json()
         assert status_after["is_premium"] is False
+
+
+@pytest.mark.asyncio
+async def test_per_channel_homepage_and_channel_link_flags():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_ch_flags"])
+    await db.ensure_indexes()
+
+    await db.upsert_channel(
+        {
+            "chat_id": -100701,
+            "title": "SearchOnly",
+            "role": "index_source",
+            "show_channel_link": False,
+            "show_on_homepage": False,
+        }
+    )
+    sid, _ = await db.upsert_file(
+        {
+            "chat_id": -100701,
+            "message_id": 12,
+            "file_id": "f12",
+            "file_unique_id": "u12",
+            "file_name": "HiddenFromHome.mkv",
+            "file_size": 500,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    settings = Settings(ADMIN_API_KEY="k", ALLOWED_ORIGINS="*")
+    api = create_api_app(db=db, settings=settings, backfill_manager=None, bot_username="b")
+
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        home = (await ac.get("/api/files")).json()
+        assert home["total"] == 0
+
+        search = (await ac.get("/api/files?q=HiddenFromHome")).json()
+        assert search["total"] == 1
+        assert search["items"][0]["short_id"] == sid
+        assert search["items"][0]["show_channel_link"] is False
+        assert search["items"][0]["channel_link"] == ""

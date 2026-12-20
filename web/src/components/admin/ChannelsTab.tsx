@@ -11,6 +11,8 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
   const [inviteLink, setInviteLink] = useState('');
   const [role, setRole] = useState<'index_source' | 'force_join' | 'both'>('both');
   const [isAdult, setIsAdult] = useState(false);
+  const [showChannelLink, setShowChannelLink] = useState(true);
+  const [showOnHomepage, setShowOnHomepage] = useState(true);
   const [error, setError] = useState('');
 
   const load = () => {
@@ -32,12 +34,16 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
         invite_link: inviteLink.trim() || null,
         role,
         is_adult: isAdult,
+        show_channel_link: showChannelLink,
+        show_on_homepage: showOnHomepage,
       });
       setChatId('');
       setTitle('');
       setUsername('');
       setInviteLink('');
       setIsAdult(false);
+      setShowChannelLink(true);
+      setShowOnHomepage(true);
       load();
     } catch (err) {
       setError(String(err));
@@ -100,15 +106,35 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
             </button>
           </div>
         </div>
-        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
-          <input
-            type="checkbox"
-            checked={isAdult}
-            onChange={(e) => setIsAdult(e.target.checked)}
-            className="rounded border-slate-700 bg-slate-950"
-          />
-          Mark as 18+ Channel (hidden from main feed, only shown under 18+ tab)
-        </label>
+        <div className="flex flex-wrap gap-4">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={isAdult}
+              onChange={(e) => setIsAdult(e.target.checked)}
+              className="rounded border-slate-700 bg-slate-950"
+            />
+            18+ Channel
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={showChannelLink}
+              onChange={(e) => setShowChannelLink(e.target.checked)}
+              className="rounded border-slate-700 bg-slate-950"
+            />
+            Show &quot;Open in Channel&quot; button
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={showOnHomepage}
+              onChange={(e) => setShowOnHomepage(e.target.checked)}
+              className="rounded border-slate-700 bg-slate-950"
+            />
+            Show on Homepage
+          </label>
+        </div>
       </form>
 
       {error && <p className="text-xs text-rose-400">{error}</p>}
@@ -125,6 +151,16 @@ export function ChannelsTab({ adminKey }: { adminKey: string }) {
                 {ch.is_adult && (
                   <span className="ml-2 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-400">
                     18+
+                  </span>
+                )}
+                {ch.show_channel_link === false && (
+                  <span className="ml-2 rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300">
+                    No Channel Link
+                  </span>
+                )}
+                {ch.show_on_homepage === false && (
+                  <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
+                    Search Only
                   </span>
                 )}
               </p>

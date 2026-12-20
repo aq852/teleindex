@@ -64,28 +64,31 @@ async def handle_file_delivery(
         )
         return
 
-    is_premium = await db.is_premium_user(user_id)
-    if not is_premium:
-        missing = await check_force_join(client, db, user_id)
-        if missing:
-            buttons = []
-            for ch in missing:
-                url = _channel_join_url(ch)
-                label = ch.get("title") or ch.get("username") or "Join Channel"
-                if url:
-                    buttons.append([InlineKeyboardButton(f"Join {label}", url=url)])
-            buttons.append(
-                [InlineKeyboardButton("Verify & Get File", callback_data=f"verify_{short_id}")]
-            )
-            await client.send_message(
-                reply_target,
-                "Please join the required channel(s) below first, then tap Verify & Get File.",
-                reply_markup=InlineKeyboardMarkup(buttons),
-            )
-            return
+    missing = await check_force_join(client, db, user_id)
+    if missing:
+        buttons = []
+        for ch in missing:
+            url = _channel_join_url(ch)
+            label = ch.get("title") or ch.get("username") or "Join Channel"
+            if url:
+                buttons.append([InlineKeyboardButton(f"Join {label}", url=url)])
+        buttons.append(
+            [InlineKeyboardButton("Verify & Get File", callback_data=f"verify_{short_id}")]
+        )
+        await client.send_message(
+            reply_target,
+            "Please join the required channel(s) below first, then tap Verify & Get File.",
+            reply_markup=InlineKeyboardMarkup(buttons),
+        )
+        return
 
+    is_premium = await db.is_premium_user(user_id)
     settings = await db.get_global_settings()
-    delete_after = 0 if is_premium else int(settings.get("auto_delete_seconds", 300))
+    delete_after = int(
+        settings.get("premium_auto_delete_seconds", 3600)
+        if is_premium
+        else settings.get("auto_delete_seconds", 300)
+    )
 
     caption = None
     if delete_after > 0:

@@ -11,6 +11,7 @@ import {
   Star,
 } from 'lucide-react';
 import { fetchFileById, fetchFiles, fetchPublicConfig } from '../api/client';
+import { FileCard } from '../components/FileCard';
 import type { FileItem, PublicConfig } from '../types';
 import { formatBytes } from '../utils/format';
 import { groupFilesByTitle, parseFileTitle, type GroupedFileItem } from '../utils/titleGroup';
@@ -19,9 +20,10 @@ interface FileDetailPageProps {
   shortId: string;
   initialGroup: GroupedFileItem | null;
   onBack: () => void;
+  onOpenFile: (group: GroupedFileItem) => void;
 }
 
-export function FileDetailPage({ shortId, initialGroup, onBack }: FileDetailPageProps) {
+export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: FileDetailPageProps) {
   const [group, setGroup] = useState<GroupedFileItem | null>(initialGroup);
   const [config, setConfig] = useState<PublicConfig>({
     site_title: 'TeleIndex',
@@ -34,6 +36,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack }: FileDetailPage
   const vipUserId = localStorage.getItem('teleindex_vip_uid') || null;
   const [loading, setLoading] = useState(!initialGroup);
   const [copied, setCopied] = useState(false);
+  const [suggestions, setSuggestions] = useState<GroupedFileItem[]>([]);
 
   useEffect(() => {
     fetchPublicConfig().then(setConfig).catch(() => {});
@@ -100,6 +103,17 @@ export function FileDetailPage({ shortId, initialGroup, onBack }: FileDetailPage
     };
   }, [shortId, initialGroup]);
 
+  useEffect(() => {
+    fetchFiles({ page: 1, limit: 24, sort: 'newest', userId: vipUserId })
+      .then((res) => {
+        const grouped = groupFilesByTitle(res.items).filter(
+          (g) => !group || g.groupKey !== group.groupKey
+        );
+        setSuggestions(grouped.slice(0, 10));
+      })
+      .catch(() => {});
+  }, [shortId, group?.groupKey, vipUserId]);
+
   const handleShare = () => {
     navigator.clipboard?.writeText(window.location.href).then(() => {
       setCopied(true);
@@ -142,8 +156,9 @@ export function FileDetailPage({ shortId, initialGroup, onBack }: FileDetailPage
         : `Bot auto-deletes after ${autoDeleteSecs} sec`
       : 'Delivered via Telegram Bot';
 
-  const renderChannelButton = (channelUrl: string, fullWidth = false) => {
-    if (config.premium_channel_enabled && !channelUrl) {
+  const renderChannelButton = (v: FileItem, fullWidth = false) => {
+    if (v.show_channel_link === false) return null;
+    if (config.premium_channel_enabled && !v.channel_link) {
       const target = config.premium_url || '#';
       return (
         <a
@@ -159,10 +174,10 @@ export function FileDetailPage({ shortId, initialGroup, onBack }: FileDetailPage
         </a>
       );
     }
-    if (!channelUrl) return null;
+    if (!v.channel_link) return null;
     return (
       <a
-        href={channelUrl}
+        href={v.channel_link}
         target="_blank"
         rel="noreferrer"
         className={`inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 ${
@@ -321,7 +336,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack }: FileDetailPage
                           Get via Bot
                         </a>
                       )}
-                      {renderChannelButton(v.channel_link)}
+                      {renderChannelButton(v)}
                     </div>
                   </div>
 
@@ -356,6 +371,27 @@ export function FileDetailPage({ shortId, initialGroup, onBack }: FileDetailPage
             })}
           </div>
         </section>
+
+        {suggestions.length > 0 && (
+          <section className="space-y-3 pt-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                You May Also Like
+              </h2>
+              <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+            </div>
+            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
+              {suggestions.map((item) => (
+                <FileCard
+                  key={`sug-${item.groupKey}`}
+                  group={item}
+                  viewMode="grid"
+                  onSelect={onOpenFile}
+                />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
     </div>
   );

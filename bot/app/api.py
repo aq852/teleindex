@@ -22,7 +22,10 @@ from app.tmdb import fetch_tmdb_metadata
 
 
 def _enrich_file(
-    doc: dict[str, Any], bot_username: str, premium_channel_enabled: bool = False
+    doc: dict[str, Any],
+    bot_username: str,
+    premium_channel_enabled: bool = False,
+    show_channel_link: bool = True,
 ) -> dict[str, Any]:
     out = {k: v for k, v in doc.items() if k not in ("file_id", "file_unique_id")}
     bot_user = bot_username.lstrip("@")
@@ -32,9 +35,10 @@ def _enrich_file(
         if (bot_user and not is_direct_link)
         else ""
     )
+    out["show_channel_link"] = show_channel_link
     out["channel_link"] = (
         ""
-        if premium_channel_enabled
+        if (not show_channel_link or premium_channel_enabled)
         else build_channel_link(
             doc["chat_id"], doc["message_id"], doc.get("channel_username")
         )
@@ -111,8 +115,23 @@ def create_api_app(
         prem = bool(gs.get("premium_channel_enabled", False))
         if prem and user_id is not None and await db.is_premium_user(user_id):
             prem = False
-        items = await db.get_trending_files(limit=limit)
-        return [_enrich_file(item, bot_username, prem) for item in items]
+        channels = await db.list_channels()
+        ch_map = {ch["chat_id"]: ch for ch in channels}
+        hidden_home = [
+            ch["chat_id"] for ch in channels if not ch.get("show_on_homepage", True)
+        ]
+        items = await db.get_trending_files(
+            limit=limit, exclude_chat_ids=hidden_home or None
+        )
+        return [
+            _enrich_file(
+                item,
+                bot_username,
+                prem,
+                bool(ch_map.get(item["chat_id"], {}).get("show_channel_link", True)),
+            )
+            for item in items
+        ]
 
     @app.get("/api/files")
     async def list_files(
@@ -127,11 +146,32 @@ def create_api_app(
         prem = bool(gs.get("premium_channel_enabled", False))
         if prem and user_id is not None and await db.is_premium_user(user_id):
             prem = False
+        channels = await db.list_channels()
+        ch_map = {ch["chat_id"]: ch for ch in channels}
+        is_homepage = not (q and q.strip()) and (not category or category == "all")
+        hidden_home = (
+            [ch["chat_id"] for ch in channels if not ch.get("show_on_homepage", True)]
+            if is_homepage
+            else None
+        )
         items, total = await db.list_files(
-            page=page, limit=limit, q=q, category=category, sort=sort
+            page=page,
+            limit=limit,
+            q=q,
+            category=category,
+            sort=sort,
+            exclude_chat_ids=hidden_home or None,
         )
         return {
-            "items": [_enrich_file(item, bot_username, prem) for item in items],
+            "items": [
+                _enrich_file(
+                    item,
+                    bot_username,
+                    prem,
+                    bool(ch_map.get(item["chat_id"], {}).get("show_channel_link", True)),
+                )
+                for item in items
+            ],
             "total": total,
             "page": page,
             "limit": limit,
@@ -149,7 +189,10 @@ def create_api_app(
         prem = bool(gs.get("premium_channel_enabled", False))
         if prem and user_id is not None and await db.is_premium_user(user_id):
             prem = False
-        return _enrich_file(doc, bot_username, prem)
+        channels = await db.list_channels()
+        ch_map = {ch["chat_id"]: ch for ch in channels}
+        show_link = bool(ch_map.get(doc["chat_id"], {}).get("show_channel_link", True))
+        return _enrich_file(doc, bot_username, prem, show_link)
 
     @app.get("/api/stats")
     async def get_stats() -> dict[str, Any]:

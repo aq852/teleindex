@@ -36,6 +36,10 @@ export function App() {
         shortId={shortId}
         initialGroup={selectedGroup}
         onBack={() => navigate('/')}
+        onOpenFile={(group) => {
+          setSelectedGroup(group);
+          navigate(`/file/${group.primary.short_id}`);
+        }}
       />
     );
   }

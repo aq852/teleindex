@@ -122,6 +122,7 @@ class Database:
         category: str | None = None,
         sort: str = "newest",
         include_hidden: bool = False,
+        exclude_chat_ids: list[int] | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
         query: dict[str, Any] = {}
         if not include_hidden:
@@ -130,6 +131,8 @@ class Database:
             query["category"] = category
         elif not include_hidden:
             query["category"] = {"$ne": "adult"}
+        if exclude_chat_ids:
+            query["chat_id"] = {"$nin": exclude_chat_ids}
         if q and q.strip():
             pattern = re.escape(q.strip())
             query["$or"] = [
@@ -206,6 +209,8 @@ class Database:
             "invite_link": doc.get("invite_link"),
             "role": doc.get("role", "index_source"),
             "is_adult": bool(doc.get("is_adult", False)),
+            "show_channel_link": bool(doc.get("show_channel_link", True)),
+            "show_on_homepage": bool(doc.get("show_on_homepage", True)),
             "added_at": now,
         }
         await self.channels.update_one(
@@ -223,16 +228,18 @@ class Database:
         res = await self.channels.delete_one({"chat_id": chat_id})
         return res.deleted_count > 0
 
-    async def get_trending_files(self, limit: int = 12) -> list[dict[str, Any]]:
+    async def get_trending_files(
+        self, limit: int = 12, exclude_chat_ids: list[int] | None = None
+    ) -> list[dict[str, Any]]:
+        query: dict[str, Any] = {
+            "hidden": {"$ne": True},
+            "category": {"$ne": "adult"},
+            "clicks": {"$gt": 0},
+        }
+        if exclude_chat_ids:
+            query["chat_id"] = {"$nin": exclude_chat_ids}
         cursor = (
-            self.files.find(
-                {
-                    "hidden": {"$ne": True},
-                    "category": {"$ne": "adult"},
-                    "clicks": {"$gt": 0},
-                },
-                {"_id": 0},
-            )
+            self.files.find(query, {"_id": 0})
             .sort([("clicks", DESCENDING), ("message_date", DESCENDING)])
             .limit(limit)
         )
@@ -326,6 +333,7 @@ class Database:
                 "$setOnInsert": {
                     "_id": "global",
                     "auto_delete_seconds": 300,
+                    "premium_auto_delete_seconds": 3600,
                     "site_title": "TeleIndex",
                     "site_subtitle": "Fast, searchable Telegram file archive",
                     "welcome_message": (
@@ -350,6 +358,7 @@ class Database:
         )
         doc.setdefault("web_url", "")
         doc.setdefault("request_group_url", "https://t.me/aksearch")
+        doc.setdefault("premium_auto_delete_seconds", 3600)
         doc.setdefault("premium_channel_enabled", False)
         doc.setdefault("premium_url", "")
         doc.setdefault("tmdb_api_key", "")

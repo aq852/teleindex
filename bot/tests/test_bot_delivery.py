@@ -157,7 +157,7 @@ async def test_owner_status_hidden_file_and_long_caption():
 
 
 @pytest.mark.asyncio
-async def test_premium_user_bypasses_force_join_and_auto_delete():
+async def test_premium_user_still_requires_force_join_and_gets_extended_delete():
     client = AsyncMongoMockClient()
     db = Database(client["teleindex_prem_delivery"])
     await db.ensure_indexes()
@@ -170,7 +170,9 @@ async def test_premium_user_bypasses_force_join_and_auto_delete():
             "role": "force_join",
         }
     )
-    await db.update_global_settings({"auto_delete_seconds": 300})
+    await db.update_global_settings(
+        {"auto_delete_seconds": 300, "premium_auto_delete_seconds": 3600}
+    )
     sid, _ = await db.upsert_file(
         {
             "chat_id": -100111,
@@ -185,10 +187,16 @@ async def test_premium_user_bypasses_force_join_and_auto_delete():
     )
     await db.add_premium_user(user_id=999, days=7)
 
-    # Even though user 999 is NOT in force_join channel, premium bypasses it and schedules 0 auto-delete
-    tg = FakeClient(fail_chats={-100555})
-    await handle_file_delivery(tg, db, user_id=999, reply_target=999, short_id=sid)
-    assert len(tg.copied) == 1
-    assert tg.copied[0][3] is None
-    due = await db.pop_due_deletes(datetime.now(timezone.utc) + timedelta(days=1))
-    assert len(due) == 0
+    # 1. Force join is still compulsory for premium users
+    tg_unjoined = FakeClient(fail_chats={-100555})
+    await handle_file_delivery(tg_unjoined, db, user_id=999, reply_target=999, short_id=sid)
+    assert len(tg_unjoined.copied) == 0
+
+    # 2. Once joined, premium user gets extended 3600s auto-delete (not 300s)
+    tg_joined = FakeClient(member_status_by_chat={-100555: "member"})
+    await handle_file_delivery(tg_joined, db, user_id=999, reply_target=999, short_id=sid)
+    assert len(tg_joined.copied) == 1
+    due_at_10m = await db.pop_due_deletes(datetime.now(timezone.utc) + timedelta(minutes=10))
+    assert len(due_at_10m) == 0
+    due_at_2h = await db.pop_due_deletes(datetime.now(timezone.utc) + timedelta(hours=2))
+    assert len(due_at_2h) == 1
