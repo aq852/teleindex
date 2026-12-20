@@ -1,0 +1,21 @@
+# Environment
+.env
+*.env
+!.env.example
+
+# Python
+bot/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node / Web
+web/node_modules/
+web/dist/
+
+# Superpowers local SDD scratch
+.superpowers/
+
+# IDE / OS
+.DS_Store
+Thumbs.db
