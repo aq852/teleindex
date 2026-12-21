@@ -181,6 +181,7 @@ export function adminUpdateSettings(
   payload: {
     auto_delete_seconds?: number;
     premium_auto_delete_seconds?: number;
+    request_group_auto_delete_seconds?: number;
     rate_limit_seconds?: number;
     site_title?: string;
     site_subtitle?: string;

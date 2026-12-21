@@ -82,6 +82,7 @@ class BackfillIn(BaseModel):
 class SettingsUpdateIn(BaseModel):
     auto_delete_seconds: int | None = Field(default=None, ge=0, le=86400)
     premium_auto_delete_seconds: int | None = Field(default=None, ge=0, le=604800)
+    request_group_auto_delete_seconds: int | None = Field(default=None, ge=0, le=86400)
     rate_limit_seconds: int | None = Field(default=None, ge=0, le=300)
     site_title: str | None = Field(default=None, min_length=1, max_length=80)
     site_subtitle: str | None = Field(default=None, max_length=200)

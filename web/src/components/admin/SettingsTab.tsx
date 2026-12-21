@@ -13,6 +13,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [siteSubtitle, setSiteSubtitle] = useState('');
   const [autoDeleteSeconds, setAutoDeleteSeconds] = useState(300);
   const [premiumAutoDeleteSeconds, setPremiumAutoDeleteSeconds] = useState(3600);
+  const [requestGroupAutoDeleteSeconds, setRequestGroupAutoDeleteSeconds] = useState(300);
   const [rateLimitSeconds, setRateLimitSeconds] = useState(10);
   const [welcomeMessage, setWelcomeMessage] = useState('');
   const [webUrl, setWebUrl] = useState('');
@@ -63,6 +64,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setSiteSubtitle(cfg.site_subtitle);
       setAutoDeleteSeconds(cfg.auto_delete_seconds);
       setPremiumAutoDeleteSeconds(cfg.premium_auto_delete_seconds ?? 3600);
+      setRequestGroupAutoDeleteSeconds(cfg.request_group_auto_delete_seconds ?? 300);
       setRateLimitSeconds(cfg.rate_limit_seconds ?? 10);
       setWelcomeMessage(cfg.welcome_message || '');
       setWebUrl(cfg.web_url || '');
@@ -129,6 +131,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       site_subtitle: siteSubtitle,
       auto_delete_seconds: Number(autoDeleteSeconds),
       premium_auto_delete_seconds: Number(premiumAutoDeleteSeconds),
+      request_group_auto_delete_seconds: Number(requestGroupAutoDeleteSeconds),
       rate_limit_seconds: Number(rateLimitSeconds),
       welcome_message: welcomeMessage,
       web_url: webUrl,
@@ -298,6 +301,19 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           value={requestGroupUrl}
           onChange={(e) => setRequestGroupUrl(e.target.value)}
           placeholder="https://t.me/aksearch"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-xs font-medium text-slate-400">
+          Request Group Auto-Reply Delete (seconds, 0 = never delete)
+        </label>
+        <input
+          type="number"
+          min={0}
+          max={86400}
+          value={requestGroupAutoDeleteSeconds}
+          onChange={(e) => setRequestGroupAutoDeleteSeconds(Number(e.target.value))}
           className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
         />
       </div>

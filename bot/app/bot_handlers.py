@@ -565,7 +565,7 @@ async def handle_request_group_message(
         f"Already available for **{text}**:",
         reply_markup=InlineKeyboardMarkup(kb),
     )
-    auto_del = int(gs.get("auto_delete_seconds", 300))
+    auto_del = int(gs.get("request_group_auto_delete_seconds", 300))
     chat_id = getattr(getattr(message, "chat", None), "id", None)
     if auto_del > 0 and sent is not None and chat_id:
         delete_at = datetime.now(timezone.utc) + timedelta(seconds=auto_del)
@@ -672,7 +672,7 @@ async def send_bot_search_results(
         return
 
     sent = await client.send_message(chat_id, text, reply_markup=markup)
-    auto_del = int(gs.get("auto_delete_seconds", 300))
+    auto_del = int(gs.get("request_group_auto_delete_seconds", 300))
     if auto_del > 0 and sent is not None:
         delete_at = datetime.now(timezone.utc) + timedelta(seconds=auto_del)
         await db.add_pending_delete(chat_id, sent.id, delete_at)

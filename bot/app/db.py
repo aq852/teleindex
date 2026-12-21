@@ -613,6 +613,7 @@ class Database:
                     "_id": "global",
                     "auto_delete_seconds": 300,
                     "premium_auto_delete_seconds": 3600,
+                    "request_group_auto_delete_seconds": 300,
                     "rate_limit_seconds": 10,
                     "site_title": "TeleIndex",
                     "site_subtitle": "Fast, searchable Telegram file archive",
@@ -665,6 +666,7 @@ class Database:
             doc["web_url"] = "https://akmovieverse-teleindex.cloud.mistral.run"
         doc.setdefault("request_group_url", "https://t.me/aksearch")
         doc.setdefault("premium_auto_delete_seconds", 3600)
+        doc.setdefault("request_group_auto_delete_seconds", 300)
         doc.setdefault("rate_limit_seconds", 10)
         doc.setdefault("premium_channel_enabled", False)
         doc.setdefault("premium_url", "")

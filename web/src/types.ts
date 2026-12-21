@@ -51,6 +51,7 @@ export interface PublicConfig {
   site_subtitle: string;
   auto_delete_seconds: number;
   premium_auto_delete_seconds?: number;
+  request_group_auto_delete_seconds?: number;
   rate_limit_seconds?: number;
   bot_username: string;
   welcome_message?: string;
