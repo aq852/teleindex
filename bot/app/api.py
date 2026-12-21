@@ -1,6 +1,7 @@
 import asyncio
 import hmac
 import logging
+import time
 from collections import deque
 from pathlib import Path
 from typing import Any
@@ -98,6 +99,20 @@ def create_api_app(
 ) -> FastAPI:
     """Create FastAPI app with public portal APIs, admin APIs, and optional SPA serving."""
     app = FastAPI(title="TeleIndex API", version="1.0.0")
+    _ttl_cache: dict[str, tuple[float, Any]] = {}
+
+    def _cache_get(key: str) -> Any:
+        entry = _ttl_cache.get(key)
+        if entry and entry[0] > time.monotonic():
+            return entry[1]
+        return None
+
+    def _cache_set(key: str, value: Any, ttl: float = 30.0) -> Any:
+        _ttl_cache[key] = (time.monotonic() + ttl, value)
+        return value
+
+    def _cache_clear() -> None:
+        _ttl_cache.clear()
 
     app.add_middleware(
         CORSMiddleware,
@@ -126,34 +141,40 @@ def create_api_app(
 
     @app.api_route("/api/public-config", methods=["GET", "HEAD"])
     async def public_config() -> dict[str, Any]:
+        cached = _cache_get("public_config")
+        if cached is not None:
+            return cached
         gs = await db.get_global_settings()
-        return {
-            "site_title": gs.get("site_title", "TeleIndex"),
-            "site_subtitle": gs.get(
-                "site_subtitle", "Fast, searchable Telegram file archive"
-            ),
-            "auto_delete_seconds": gs.get("auto_delete_seconds", 300),
-            "bot_username": bot_username,
-            "welcome_message": gs.get("welcome_message", ""),
-            "web_url": gs.get("web_url") or settings.WEB_URL,
-            "request_group_url": gs.get("request_group_url") or "https://t.me/aksearch",
-            "premium_channel_enabled": bool(gs.get("premium_channel_enabled", False)),
-            "premium_url": gs.get("premium_url") or "",
-            "has_tmdb_key": bool((gs.get("tmdb_api_key") or settings.TMDB_API_KEY or "").strip()),
-            "clean_words": gs.get("clean_words") or "",
-            "hidden_categories": gs.get("hidden_categories") or [],
-            "max_direct_mb": settings.MAX_DIRECT_MB,
-            "max_stream_mb": settings.MAX_STREAM_MB,
-            "stream_enabled": bool(gs.get("stream_enabled", False)),
-            "maintenance_mode": bool(gs.get("maintenance_mode", False)),
-            "maintenance_message": gs.get("maintenance_message") or "",
-            "ad_banner_enabled": bool(gs.get("ad_banner_enabled", False)),
-            "ad_banner_text": gs.get("ad_banner_text") or "",
-            "ad_banner_image_url": gs.get("ad_banner_image_url") or "",
-            "ad_banner_link": gs.get("ad_banner_link") or "",
-            "adult_verifier_enabled": bool(gs.get("adult_verifier_enabled", False)),
-            "adult_unlock_hours": int(gs.get("adult_unlock_hours", 12)),
-        }
+        return _cache_set(
+            "public_config",
+            {
+                "site_title": gs.get("site_title", "TeleIndex"),
+                "site_subtitle": gs.get(
+                    "site_subtitle", "Fast, searchable Telegram file archive"
+                ),
+                "auto_delete_seconds": gs.get("auto_delete_seconds", 300),
+                "bot_username": bot_username,
+                "welcome_message": gs.get("welcome_message", ""),
+                "web_url": gs.get("web_url") or settings.WEB_URL,
+                "request_group_url": gs.get("request_group_url") or "https://t.me/aksearch",
+                "premium_channel_enabled": bool(gs.get("premium_channel_enabled", False)),
+                "premium_url": gs.get("premium_url") or "",
+                "has_tmdb_key": bool((gs.get("tmdb_api_key") or settings.TMDB_API_KEY or "").strip()),
+                "clean_words": gs.get("clean_words") or "",
+                "hidden_categories": gs.get("hidden_categories") or [],
+                "max_direct_mb": settings.MAX_DIRECT_MB,
+                "max_stream_mb": settings.MAX_STREAM_MB,
+                "stream_enabled": bool(gs.get("stream_enabled", False)),
+                "maintenance_mode": bool(gs.get("maintenance_mode", False)),
+                "maintenance_message": gs.get("maintenance_message") or "",
+                "ad_banner_enabled": bool(gs.get("ad_banner_enabled", False)),
+                "ad_banner_text": gs.get("ad_banner_text") or "",
+                "ad_banner_image_url": gs.get("ad_banner_image_url") or "",
+                "ad_banner_link": gs.get("ad_banner_link") or "",
+                "adult_verifier_enabled": bool(gs.get("adult_verifier_enabled", False)),
+                "adult_unlock_hours": int(gs.get("adult_unlock_hours", 12)),
+            },
+        )
 
     @app.post("/api/ad-click")
     async def track_ad_click() -> dict[str, bool]:
@@ -207,6 +228,10 @@ def create_api_app(
         prem = bool(gs.get("premium_channel_enabled", False))
         if prem and user_id is not None and await db.is_premium_user(user_id):
             prem = False
+        cache_key = f"trending:{limit}:{int(prem)}"
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
         channels = await db.list_channels()
         ch_map = {ch["chat_id"]: ch for ch in channels}
         hidden_home = [
@@ -227,15 +252,18 @@ def create_api_app(
                 combined.append(it)
             if len(combined) >= limit:
                 break
-        return [
-            _enrich_file(
-                item,
-                bot_username,
-                prem,
-                bool(ch_map.get(item["chat_id"], {}).get("show_channel_link", True)),
-            )
-            for item in combined
-        ]
+        return _cache_set(
+            cache_key,
+            [
+                _enrich_file(
+                    item,
+                    bot_username,
+                    prem,
+                    bool(ch_map.get(item["chat_id"], {}).get("show_channel_link", True)),
+                )
+                for item in combined
+            ],
+        )
 
     @app.get("/api/files")
     async def list_files(
@@ -250,6 +278,10 @@ def create_api_app(
         prem = bool(gs.get("premium_channel_enabled", False))
         if prem and user_id is not None and await db.is_premium_user(user_id):
             prem = False
+        cache_key = f"trending:{limit}:{int(prem)}"
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
         channels = await db.list_channels()
         ch_map = {ch["chat_id"]: ch for ch in channels}
         is_homepage = not (q and q.strip()) and (not category or category == "all")
@@ -423,7 +455,10 @@ def create_api_app(
 
     @app.get("/api/stats")
     async def get_stats() -> dict[str, Any]:
-        return await db.get_stats()
+        cached = _cache_get("stats")
+        if cached is not None:
+            return cached
+        return _cache_set("stats", await db.get_stats())
 
     # --- Admin Routes ---
 
@@ -477,6 +512,7 @@ def create_api_app(
 
     @app.patch("/api/admin/settings", dependencies=[Depends(require_admin)])
     async def admin_update_settings(payload: SettingsUpdateIn) -> dict[str, Any]:
+        _cache_clear()
         return await db.update_global_settings(payload.model_dump())
 
     @app.get("/api/admin/premium", dependencies=[Depends(require_admin)])
