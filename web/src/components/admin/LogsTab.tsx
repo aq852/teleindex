@@ -1,15 +1,28 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw, Send } from 'lucide-react';
+import { RefreshCw, Search, Send, Users } from 'lucide-react';
 import {
   adminGetBroadcastStatus,
   adminGetLogs,
   adminGetOverview,
+  adminListUsers,
   adminStartBroadcast,
 } from '../../api/client';
 import { formatBytes } from '../../utils/format';
 
 export function LogsTab({ adminKey }: { adminKey: string }) {
   const [lines, setLines] = useState<string[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [userPage, setUserPage] = useState(1);
+  const [usersData, setUsersData] = useState<{
+    items: Array<{
+      user_id: number;
+      first_name?: string | null;
+      username?: string | null;
+      joined_at?: string;
+      last_seen?: string;
+    }>;
+    total: number;
+  }>({ items: [], total: 0 });
   const [broadcastText, setBroadcastText] = useState('');
   const [broadcastStatus, setBroadcastStatus] = useState<{
     running: boolean;
@@ -64,6 +77,12 @@ export function LogsTab({ adminKey }: { adminKey: string }) {
     const t = setInterval(load, 4000);
     return () => clearInterval(t);
   }, [adminKey]);
+
+  useEffect(() => {
+    adminListUsers(adminKey, { page: userPage, limit: 30, q: userSearch })
+      .then((res) => setUsersData({ items: res.items, total: res.total }))
+      .catch(() => {});
+  }, [adminKey, userPage, userSearch]);
 
   return (
     <div className="space-y-5">
@@ -157,6 +176,91 @@ export function LogsTab({ adminKey }: { adminKey: string }) {
           )}
         </div>
       </form>
+
+      <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+            <Users className="h-4 w-4 text-rose-400" />
+            Bot Users Directory ({usersData.total})
+          </h2>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+            <input
+              value={userSearch}
+              onChange={(e) => {
+                setUserPage(1);
+                setUserSearch(e.target.value);
+              }}
+              placeholder="Search name, @username, ID..."
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-100 outline-none focus:border-rose-500 sm:w-64"
+            />
+          </div>
+        </div>
+        <div className="max-h-72 overflow-auto rounded-xl border border-slate-800 bg-slate-950/70">
+          <table className="w-full text-left text-xs">
+            <thead className="sticky top-0 border-b border-slate-800 bg-slate-900 text-[11px] uppercase text-slate-400">
+              <tr>
+                <th className="px-3 py-2">Name</th>
+                <th className="px-3 py-2">Username</th>
+                <th className="px-3 py-2">User ID</th>
+                <th className="px-3 py-2">Joined</th>
+                <th className="px-3 py-2">Last Seen</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70 text-slate-300">
+              {usersData.items.map((u) => (
+                <tr key={u.user_id} className="hover:bg-slate-900/50">
+                  <td className="px-3 py-2 font-medium text-white">
+                    {u.first_name || '—'}
+                  </td>
+                  <td className="px-3 py-2 text-sky-400">
+                    {u.username ? `@${u.username.replace(/^@/, '')}` : '—'}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-[11px] text-slate-400">
+                    {u.user_id}
+                  </td>
+                  <td className="px-3 py-2 text-[11px] text-slate-400">
+                    {u.joined_at ? new Date(u.joined_at).toLocaleDateString() : '—'}
+                  </td>
+                  <td className="px-3 py-2 text-[11px] text-slate-400">
+                    {u.last_seen ? new Date(u.last_seen).toLocaleString() : '—'}
+                  </td>
+                </tr>
+              ))}
+              {usersData.items.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-3 py-4 text-center text-slate-500">
+                    No users found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {usersData.total > 30 && (
+          <div className="flex items-center justify-between text-xs text-slate-400">
+            <span>Page {userPage}</span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={userPage <= 1}
+                onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                className="rounded-lg border border-slate-700 px-2.5 py-1 disabled:opacity-40"
+              >
+                Prev
+              </button>
+              <button
+                type="button"
+                disabled={userPage * 30 >= usersData.total}
+                onClick={() => setUserPage((p) => p + 1)}
+                className="rounded-lg border border-slate-700 px-2.5 py-1 disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {overview?.databases && overview.databases.length > 0 && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

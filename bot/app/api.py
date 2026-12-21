@@ -627,6 +627,15 @@ def create_api_app(
     async def admin_get_logs() -> dict[str, list[str]]:
         return {"lines": list(_LOG_BUFFER.records_buf)}
 
+    @app.get("/api/admin/users", dependencies=[Depends(require_admin)])
+    async def admin_list_users(
+        page: int = Query(default=1, ge=1),
+        limit: int = Query(default=50, ge=1, le=200),
+        q: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        items, total = await db.list_bot_users(page=page, limit=limit, q=q)
+        return {"items": items, "total": total, "page": page, "limit": limit}
+
     @app.get("/api/admin/overview", dependencies=[Depends(require_admin)])
     async def admin_get_overview() -> dict[str, Any]:
         stats = await db.get_stats()

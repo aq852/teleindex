@@ -501,6 +501,30 @@ class Database:
     async def count_bot_users(self) -> int:
         return await self.bot_users.count_documents({})
 
+    async def list_bot_users(
+        self, page: int = 1, limit: int = 50, q: str | None = None
+    ) -> tuple[list[dict[str, Any]], int]:
+        query: dict[str, Any] = {}
+        if q and q.strip():
+            term = q.strip().lstrip("@")
+            or_clauses: list[dict[str, Any]] = [
+                {"first_name": {"$regex": re.escape(term), "$options": "i"}},
+                {"username": {"$regex": re.escape(term), "$options": "i"}},
+            ]
+            if term.lstrip("-").isdigit():
+                or_clauses.append({"user_id": int(term)})
+            query["$or"] = or_clauses
+        total = await self.bot_users.count_documents(query)
+        skip = max(page - 1, 0) * limit
+        docs = (
+            await self.bot_users.find(query, {"_id": 0})
+            .sort("last_seen", DESCENDING)
+            .skip(skip)
+            .limit(limit)
+            .to_list(length=limit)
+        )
+        return docs, int(total)
+
     async def delete_bot_user(self, user_id: int) -> None:
         await self.bot_users.delete_one({"user_id": user_id})
 

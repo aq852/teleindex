@@ -460,3 +460,27 @@ export function adminGetBroadcastStatus(adminKey: string): Promise<{
 }> {
   return request('/api/admin/broadcast/status', { headers: adminHeaders(adminKey) });
 }
+
+export function adminListUsers(
+  adminKey: string,
+  params: { page?: number; limit?: number; q?: string } = {}
+): Promise<{
+  items: Array<{
+    user_id: number;
+    first_name?: string | null;
+    username?: string | null;
+    joined_at?: string;
+    last_seen?: string;
+  }>;
+  total: number;
+  page: number;
+  limit: number;
+}> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.q?.trim()) qs.set('q', params.q.trim());
+  return request(`/api/admin/users?${qs.toString()}`, {
+    headers: adminHeaders(adminKey),
+  });
+}
