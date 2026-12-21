@@ -325,6 +325,23 @@ class Database:
         )
         return merged[:limit]
 
+    async def get_recent_digest_counts(
+        self, hours: int = 24, exclude_chat_ids: list[int] | None = None
+    ) -> tuple[int, int]:
+        since = datetime.now(timezone.utc) - timedelta(hours=hours)
+        base: dict[str, Any] = {"hidden": {"$ne": True}, "indexed_at": {"$gte": since}}
+        if exclude_chat_ids:
+            base["chat_id"] = {"$nin": exclude_chat_ids}
+        ent_q = {**base, "category": {"$ne": "adult"}}
+        adult_q = {**base, "category": "adult"}
+        ent_counts = await asyncio.gather(
+            *[col.count_documents(ent_q) for col in self.file_collections]
+        )
+        adult_counts = await asyncio.gather(
+            *[col.count_documents(adult_q) for col in self.file_collections]
+        )
+        return sum(ent_counts), sum(adult_counts)
+
     async def increment_clicks(self, short_id: str) -> None:
         await asyncio.gather(
             *[
@@ -584,6 +601,12 @@ class Database:
                     "log_channel_id": None,
                     "digest_chat_id": None,
                     "digest_enabled": False,
+                    "digest_auto_delete_hours": 0,
+                    "digest_delete_previous": False,
+                    "digest_use_poster": False,
+                    "digest_clickable_links": False,
+                    "digest_show_request_btn": False,
+                    "last_digest_msg_id": None,
                     "last_digest_at": None,
                     "shortener_enabled": False,
                     "shortener_url": "",
@@ -625,6 +648,12 @@ class Database:
         doc.setdefault("log_channel_id", None)
         doc.setdefault("digest_chat_id", None)
         doc.setdefault("digest_enabled", False)
+        doc.setdefault("digest_auto_delete_hours", 0)
+        doc.setdefault("digest_delete_previous", False)
+        doc.setdefault("digest_use_poster", False)
+        doc.setdefault("digest_clickable_links", False)
+        doc.setdefault("digest_show_request_btn", False)
+        doc.setdefault("last_digest_msg_id", None)
         doc.setdefault("last_digest_at", None)
         doc.setdefault("shortener_enabled", False)
         doc.setdefault("shortener_url", "")

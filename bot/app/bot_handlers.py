@@ -808,27 +808,6 @@ def register_handlers(
             client, db, settings, message.from_user.id, message.chat.id
         )
 
-    @app.on_message(
-        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
-    )
-    async def on_dm_direct_search(client: Any, message: Any) -> None:
-        if message.reply_to_message:
-            return
-        if message.from_user:
-            await db.upsert_bot_user(
-                message.from_user.id,
-                message.from_user.first_name,
-                message.from_user.username,
-            )
-        query = (message.text or "").strip()
-        if len(query) < 2 or len(query) > 80:
-            return
-        await send_bot_search_results(client, db, settings, message.chat.id, query)
-
-    @app.on_message(filters.group & filters.text)
-    async def on_group_request(client: Any, message: Any) -> None:
-        await handle_request_group_message(db, settings, message)
-
     @app.on_message(filters.command("search") & filters.private)
     async def on_search(client: Any, message: Any) -> None:
         if message.from_user:
@@ -930,27 +909,6 @@ def register_handlers(
             admin_ids=settings.admin_id_set,
         )
 
-    @app.on_message(
-        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
-    )
-    async def on_dm_direct_search(client: Any, message: Any) -> None:
-        if message.reply_to_message:
-            return
-        if message.from_user:
-            await db.upsert_bot_user(
-                message.from_user.id,
-                message.from_user.first_name,
-                message.from_user.username,
-            )
-        query = (message.text or "").strip()
-        if len(query) < 2 or len(query) > 80:
-            return
-        await send_bot_search_results(client, db, settings, message.chat.id, query)
-
-    @app.on_message(filters.group & filters.text)
-    async def on_group_request(client: Any, message: Any) -> None:
-        await handle_request_group_message(db, settings, message)
-
     @app.on_message(filters.command("myplan") & filters.private)
     async def on_myplan_cmd(client: Any, message: Any) -> None:
         if not message.from_user:
@@ -965,27 +923,6 @@ def register_handlers(
             await message.reply_text(
                 f"You are on the **Free** plan.\nYour User ID: `{message.from_user.id}`"
             )
-
-    @app.on_message(
-        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
-    )
-    async def on_dm_direct_search(client: Any, message: Any) -> None:
-        if message.reply_to_message:
-            return
-        if message.from_user:
-            await db.upsert_bot_user(
-                message.from_user.id,
-                message.from_user.first_name,
-                message.from_user.username,
-            )
-        query = (message.text or "").strip()
-        if len(query) < 2 or len(query) > 80:
-            return
-        await send_bot_search_results(client, db, settings, message.chat.id, query)
-
-    @app.on_message(filters.group & filters.text)
-    async def on_group_request(client: Any, message: Any) -> None:
-        await handle_request_group_message(db, settings, message)
 
     @app.on_message(filters.command("redeem") & filters.private)
     async def on_redeem_cmd(client: Any, message: Any) -> None:
@@ -1133,27 +1070,6 @@ def register_handlers(
         await message.reply_text(f"Added Premium for `{uid}` ({days} days). Expires: `{exp}`")
         await _send_log(client, db, f"Premium added: `{uid}` for `{days}` days (expires `{exp}`).")
 
-    @app.on_message(
-        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
-    )
-    async def on_dm_direct_search(client: Any, message: Any) -> None:
-        if message.reply_to_message:
-            return
-        if message.from_user:
-            await db.upsert_bot_user(
-                message.from_user.id,
-                message.from_user.first_name,
-                message.from_user.username,
-            )
-        query = (message.text or "").strip()
-        if len(query) < 2 or len(query) > 80:
-            return
-        await send_bot_search_results(client, db, settings, message.chat.id, query)
-
-    @app.on_message(filters.group & filters.text)
-    async def on_group_request(client: Any, message: Any) -> None:
-        await handle_request_group_message(db, settings, message)
-
     @app.on_message(filters.command("removepremium") & filters.private)
     async def on_removepremium_cmd(client: Any, message: Any) -> None:
         if not message.from_user or message.from_user.id not in settings.admin_id_set:
@@ -1168,27 +1084,6 @@ def register_handlers(
         await message.reply_text(
             f"Removed Premium for `{uid}`." if removed else f"`{uid}` was not a Premium user."
         )
-
-    @app.on_message(
-        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
-    )
-    async def on_dm_direct_search(client: Any, message: Any) -> None:
-        if message.reply_to_message:
-            return
-        if message.from_user:
-            await db.upsert_bot_user(
-                message.from_user.id,
-                message.from_user.first_name,
-                message.from_user.username,
-            )
-        query = (message.text or "").strip()
-        if len(query) < 2 or len(query) > 80:
-            return
-        await send_bot_search_results(client, db, settings, message.chat.id, query)
-
-    @app.on_message(filters.group & filters.text)
-    async def on_group_request(client: Any, message: Any) -> None:
-        await handle_request_group_message(db, settings, message)
 
     @app.on_message(filters.command("redeem") & filters.private)
     async def on_redeem_cmd(client: Any, message: Any) -> None:
@@ -1280,27 +1175,6 @@ def register_handlers(
             f"- Bot Users: `{users_count}`"
         )
 
-    @app.on_message(
-        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
-    )
-    async def on_dm_direct_search(client: Any, message: Any) -> None:
-        if message.reply_to_message:
-            return
-        if message.from_user:
-            await db.upsert_bot_user(
-                message.from_user.id,
-                message.from_user.first_name,
-                message.from_user.username,
-            )
-        query = (message.text or "").strip()
-        if len(query) < 2 or len(query) > 80:
-            return
-        await send_bot_search_results(client, db, settings, message.chat.id, query)
-
-    @app.on_message(filters.group & filters.text)
-    async def on_group_request(client: Any, message: Any) -> None:
-        await handle_request_group_message(db, settings, message)
-
     @app.on_message(filters.command("broadcast") & filters.private)
     async def on_broadcast_cmd(client: Any, message: Any) -> None:
         if not message.from_user or message.from_user.id not in settings.admin_id_set:
@@ -1330,27 +1204,6 @@ def register_handlers(
                 failed += 1
             await asyncio.sleep(0.05)
         await status_msg.edit_text(f"Broadcast finished! Sent: `{sent}`, Failed: `{failed}`")
-
-    @app.on_message(
-        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
-    )
-    async def on_dm_direct_search(client: Any, message: Any) -> None:
-        if message.reply_to_message:
-            return
-        if message.from_user:
-            await db.upsert_bot_user(
-                message.from_user.id,
-                message.from_user.first_name,
-                message.from_user.username,
-            )
-        query = (message.text or "").strip()
-        if len(query) < 2 or len(query) > 80:
-            return
-        await send_bot_search_results(client, db, settings, message.chat.id, query)
-
-    @app.on_message(filters.group & filters.text)
-    async def on_group_request(client: Any, message: Any) -> None:
-        await handle_request_group_message(db, settings, message)
 
     @app.on_message(filters.command("index") & filters.private)
     async def on_index_cmd(client: Any, message: Any) -> None:
@@ -1386,27 +1239,6 @@ def register_handlers(
         await message.reply_text(
             f"Backfill started! Job ID: `{job_id}` (scanning 1..{end_msg_id})."
         )
-
-    @app.on_message(
-        filters.private & filters.text & ~filters.regex(r"^/") & ~filters.me & ~filters.bot
-    )
-    async def on_dm_direct_search(client: Any, message: Any) -> None:
-        if message.reply_to_message:
-            return
-        if message.from_user:
-            await db.upsert_bot_user(
-                message.from_user.id,
-                message.from_user.first_name,
-                message.from_user.username,
-            )
-        query = (message.text or "").strip()
-        if len(query) < 2 or len(query) > 80:
-            return
-        await send_bot_search_results(client, db, settings, message.chat.id, query)
-
-    @app.on_message(filters.group & filters.text)
-    async def on_group_request(client: Any, message: Any) -> None:
-        await handle_request_group_message(db, settings, message)
 
     @app.on_message(
         (filters.channel | filters.group)

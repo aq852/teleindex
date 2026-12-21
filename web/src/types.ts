@@ -63,6 +63,11 @@ export interface PublicConfig {
   log_channel_id?: number | null;
   digest_chat_id?: number | null;
   digest_enabled?: boolean;
+  digest_auto_delete_hours?: number;
+  digest_delete_previous?: boolean;
+  digest_use_poster?: boolean;
+  digest_clickable_links?: boolean;
+  digest_show_request_btn?: boolean;
   shortener_enabled?: boolean;
   shortener_url?: string;
   shortener_api_key?: string;

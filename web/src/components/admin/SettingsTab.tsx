@@ -21,6 +21,11 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [logChannelId, setLogChannelId] = useState('');
   const [digestChatId, setDigestChatId] = useState('');
   const [digestEnabled, setDigestEnabled] = useState(false);
+  const [digestAutoDeleteHours, setDigestAutoDeleteHours] = useState(0);
+  const [digestDeletePrevious, setDigestDeletePrevious] = useState(false);
+  const [digestUsePoster, setDigestUsePoster] = useState(false);
+  const [digestClickableLinks, setDigestClickableLinks] = useState(false);
+  const [digestShowRequestBtn, setDigestShowRequestBtn] = useState(false);
   const [digestStatus, setDigestStatus] = useState('');
   const [shortenerEnabled, setShortenerEnabled] = useState(false);
   const [shortenerUrl, setShortenerUrl] = useState('');
@@ -66,6 +71,11 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setLogChannelId(cfg.log_channel_id ? String(cfg.log_channel_id) : '');
       setDigestChatId(cfg.digest_chat_id ? String(cfg.digest_chat_id) : '');
       setDigestEnabled(Boolean(cfg.digest_enabled));
+      setDigestAutoDeleteHours(cfg.digest_auto_delete_hours ?? 0);
+      setDigestDeletePrevious(Boolean(cfg.digest_delete_previous));
+      setDigestUsePoster(Boolean(cfg.digest_use_poster));
+      setDigestClickableLinks(Boolean(cfg.digest_clickable_links));
+      setDigestShowRequestBtn(Boolean(cfg.digest_show_request_btn));
       setShortenerEnabled(Boolean(cfg.shortener_enabled));
       setShortenerUrl(cfg.shortener_url || '');
       setShortenerApiKey(cfg.shortener_api_key || '');
@@ -127,6 +137,11 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       log_channel_id: logChannelId.trim() ? Number(logChannelId.trim()) : null,
       digest_chat_id: digestChatId.trim() ? Number(digestChatId.trim()) : null,
       digest_enabled: digestEnabled,
+      digest_auto_delete_hours: Number(digestAutoDeleteHours) || 0,
+      digest_delete_previous: digestDeletePrevious,
+      digest_use_poster: digestUsePoster,
+      digest_clickable_links: digestClickableLinks,
+      digest_show_request_btn: digestShowRequestBtn,
       shortener_enabled: shortenerEnabled,
       shortener_url: shortenerUrl,
       shortener_api_key: shortenerApiKey,
@@ -334,6 +349,55 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           />
           Auto-post daily every 24h
         </label>
+        <div className="grid grid-cols-1 gap-2 border-t border-slate-800/80 pt-2 sm:grid-cols-2">
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={digestDeletePrevious}
+              onChange={(e) => setDigestDeletePrevious(e.target.checked)}
+              className="rounded border-slate-600 bg-slate-900"
+            />
+            Delete previous digest before new post
+          </label>
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={digestUsePoster}
+              onChange={(e) => setDigestUsePoster(e.target.checked)}
+              className="rounded border-slate-600 bg-slate-900"
+            />
+            Include TMDB poster photo
+          </label>
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={digestClickableLinks}
+              onChange={(e) => setDigestClickableLinks(e.target.checked)}
+              className="rounded border-slate-600 bg-slate-900"
+            />
+            Clickable movie links
+          </label>
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={digestShowRequestBtn}
+              onChange={(e) => setDigestShowRequestBtn(e.target.checked)}
+              className="rounded border-slate-600 bg-slate-900"
+            />
+            Add Request Movie button
+          </label>
+        </div>
+        <div className="flex items-center gap-2 pt-1">
+          <span className="text-xs text-slate-400">Auto-delete digest after (hours, 0 = off):</span>
+          <input
+            type="number"
+            min={0}
+            max={168}
+            value={digestAutoDeleteHours}
+            onChange={(e) => setDigestAutoDeleteHours(Number(e.target.value))}
+            className="w-20 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs outline-none focus:border-sky-500"
+          />
+        </div>
         {digestStatus && (
           <p className="text-[11px] text-slate-400">{digestStatus}</p>
         )}

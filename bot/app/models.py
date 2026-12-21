@@ -94,6 +94,11 @@ class SettingsUpdateIn(BaseModel):
     log_channel_id: int | None = None
     digest_chat_id: int | None = None
     digest_enabled: bool | None = None
+    digest_auto_delete_hours: int | None = Field(default=None, ge=0, le=168)
+    digest_delete_previous: bool | None = None
+    digest_use_poster: bool | None = None
+    digest_clickable_links: bool | None = None
+    digest_show_request_btn: bool | None = None
     shortener_enabled: bool | None = None
     shortener_url: str | None = Field(default=None, max_length=300)
     shortener_api_key: str | None = Field(default=None, max_length=200)

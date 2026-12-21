@@ -52,14 +52,23 @@ async def send_daily_digest(
         ch["chat_id"] for ch in channels if not ch.get("show_on_homepage", True)
     ]
     items = await db.get_recent_files_for_digest(
-        hours=24, limit=50, exclude_chat_ids=hidden_home or None
+        hours=24, limit=30, exclude_chat_ids=hidden_home or None
     )
-    if not items:
+    ent_count, adult_count = await db.get_recent_digest_counts(
+        hours=24, exclude_chat_ids=hidden_home or None
+    )
+    if ent_count == 0 and adult_count == 0:
         return False, 0, "No new files indexed in the last 24 hours"
+
+    web_url = (gs.get("web_url") or settings.WEB_URL or "").strip().rstrip("/")
+    clickable = bool(gs.get("digest_clickable_links", False)) and bool(web_url)
 
     seen_titles: set[str] = set()
     lines: list[str] = []
+    poster_url: str | None = None
     for item in items:
+        if not poster_url and isinstance(item.get("poster_url"), str) and item["poster_url"].startswith("http"):
+            poster_url = item["poster_url"]
         title = _short_title(item.get("tmdb_title") or item.get("file_name") or "File")
         norm = title.lower()
         if norm in seen_titles:
@@ -70,29 +79,62 @@ async def send_daily_digest(
         size_str = _format_size(int(item.get("file_size") or 0))
         meta_parts = [p for p in (q, size_str) if p]
         suffix = f" — `{' • '.join(meta_parts)}`" if meta_parts else ""
-        lines.append(f"• **{title}**{suffix}")
-        if len(lines) >= 12:
+        title_md = f"[{title}]({web_url}/file/{item['short_id']})" if clickable else f"**{title}**"
+        lines.append(f"• {title_md}{suffix}")
+        if len(lines) >= 3:
             break
 
     site_title = gs.get("site_title") or "TeleIndex"
+    summary_lines = [f"🎬 **{ent_count}** file(s) added in Movies / Series"]
+    if adult_count > 0:
+        summary_lines.append(f"🔞 **{adult_count}** file(s) added in 18+")
+
+    body_lines = "\n".join(lines) if lines else ""
     text = (
-        f"🔥 **{site_title} — Today's New Additions**\n"
-        f"_{len(items)} new file(s) indexed in the last 24h_\n\n"
-        + "\n".join(lines)
+        f"🔥 **{site_title} — Today's Update**\n\n"
+        + (f"{body_lines}\n\n" if body_lines else "")
+        + "\n".join(summary_lines)
     )
 
-    web_url = (gs.get("web_url") or settings.WEB_URL or "").strip().rstrip("/")
-    markup = (
-        InlineKeyboardMarkup(
-            [[InlineKeyboardButton("🔍 Browse All on Website", url=web_url)]]
+    buttons: list[InlineKeyboardButton] = []
+    if web_url:
+        buttons.append(InlineKeyboardButton("🔍 Browse Website", url=web_url))
+    if gs.get("digest_show_request_btn") and gs.get("request_group_url"):
+        buttons.append(InlineKeyboardButton("📝 Request Movie", url=gs["request_group_url"]))
+    markup = InlineKeyboardMarkup([buttons]) if buttons else None
+
+    if gs.get("digest_delete_previous") and gs.get("last_digest_msg_id"):
+        try:
+            await client.delete_messages(int(target_chat), int(gs["last_digest_msg_id"]))
+        except Exception:
+            pass
+
+    sent = None
+    if gs.get("digest_use_poster") and poster_url:
+        try:
+            sent = await client.send_photo(
+                int(target_chat), photo=poster_url, caption=text, reply_markup=markup
+            )
+        except Exception:
+            sent = None
+    if sent is None:
+        sent = await client.send_message(int(target_chat), text, reply_markup=markup)
+
+    sent_id = getattr(sent, "id", None)
+    await db.update_global_settings(
+        {
+            "last_digest_at": datetime.now(timezone.utc),
+            **({"last_digest_msg_id": sent_id} if sent_id else {}),
+        }
+    )
+    del_hours = int(gs.get("digest_auto_delete_hours") or 0)
+    if del_hours > 0 and sent_id is not None:
+        await db.add_pending_delete(
+            int(target_chat),
+            sent_id,
+            datetime.now(timezone.utc) + timedelta(hours=del_hours),
         )
-        if web_url
-        else None
-    )
-
-    await client.send_message(int(target_chat), text, reply_markup=markup)
-    await db.update_global_settings({"last_digest_at": datetime.now(timezone.utc)})
-    return True, len(lines), f"Posted {len(lines)} title(s) to {target_chat}"
+    return True, ent_count + adult_count, f"Posted digest ({ent_count} + {adult_count} files) to {target_chat}"
 
 
 async def daily_digest_loop(
