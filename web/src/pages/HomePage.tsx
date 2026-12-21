@@ -424,7 +424,10 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                 value={q}
                 onFocus={() => setSearchFocused(true)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Escape') setSearchFocused(false);
+                  if (e.key === 'Escape' || e.key === 'Enter') {
+                    setSearchFocused(false);
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                  }
                 }}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={
