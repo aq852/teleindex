@@ -90,7 +90,12 @@ export function parseFileTitle(
     base = fileName;
   }
 
-  const groupKey = base.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const groupKey = base
+    .toLowerCase()
+    .replace(/\b(uncut|remastered|extended|proper|repack|hq|org|camrip|hdcam|predvd|dvdscr|hdts|telesync)\b/g, ' ')
+    .replace(/\b(19|20)\d{2}\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
   return { cleanTitle: base, groupKey: groupKey || fileName.toLowerCase(), quality, tag, season, episode };
 }
 
@@ -102,7 +107,8 @@ export function groupFilesByTitle(
 
   for (const item of items) {
     const parsed = parseFileTitle(item.file_name, item.caption, extraWords);
-    const key = `${item.category}:${parsed.groupKey}`;
+    const bucket = item.category === 'adult' ? 'adult' : 'media';
+    const key = `${bucket}:${parsed.groupKey}`;
     const existing = map.get(key);
 
     if (!existing) {
