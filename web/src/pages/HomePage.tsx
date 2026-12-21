@@ -93,6 +93,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   const [adultPin, setAdultPin] = useState('');
   const [adultVerifyErr, setAdultVerifyErr] = useState('');
   const [adultVerifying, setAdultVerifying] = useState(false);
+  const [popupOpen, setPopupOpen] = useState(false);
   const [vipUserId, setVipUserId] = useState<string>(
     () => localStorage.getItem('teleindex_vip_uid') || ''
   );
@@ -173,6 +174,19 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
     }, 180);
     return () => clearTimeout(timer);
   }, [q, searchFocused, category, vipUserId]);
+
+  useEffect(() => {
+    if (
+      config.popup_ad_enabled &&
+      !isVip &&
+      (config.popup_ad_title || config.popup_ad_text || config.popup_ad_image_url)
+    ) {
+      const until = Number(localStorage.getItem('teleindex_popup_until') || '0');
+      if (until <= Date.now()) {
+        setPopupOpen(true);
+      }
+    }
+  }, [config.popup_ad_enabled, config.popup_ad_title, config.popup_ad_text, config.popup_ad_image_url, isVip]);
 
   useEffect(() => {
     fetchPublicConfig().then(setConfig).catch(() => {});
@@ -670,6 +684,65 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
               </span>
             )}
           </a>
+        )}
+        {popupOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-md space-y-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-white">
+                  {config.popup_ad_title || 'Sponsored'}
+                </h3>
+                <button
+                  onClick={() => {
+                    localStorage.setItem('teleindex_popup_until', String(Date.now() + 24 * 3600_000));
+                    setPopupOpen(false);
+                  }}
+                  className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              {config.popup_ad_image_url && (
+                <img
+                  src={config.popup_ad_image_url}
+                  alt="Sponsored"
+                  loading="lazy"
+                  decoding="async"
+                  className="max-h-52 w-full rounded-xl object-cover"
+                />
+              )}
+              {config.popup_ad_text && (
+                <p className="text-sm text-zinc-300">{config.popup_ad_text}</p>
+              )}
+              <div className="flex gap-2">
+                {config.popup_ad_link && (
+                  <a
+                    href={config.popup_ad_link}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => {
+                      localStorage.setItem('teleindex_popup_until', String(Date.now() + 24 * 3600_000));
+                      trackAdClick().catch(() => {});
+                      setPopupOpen(false);
+                    }}
+                    className="flex-1 rounded-xl bg-rose-600 px-4 py-2.5 text-center text-xs font-semibold text-white hover:bg-rose-500"
+                  >
+                    Open Link
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.setItem('teleindex_popup_until', String(Date.now() + 24 * 3600_000));
+                    setPopupOpen(false);
+                  }}
+                  className="rounded-xl border border-zinc-700 px-4 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
         )}
         {adultModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">

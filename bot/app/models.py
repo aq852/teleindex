@@ -104,6 +104,11 @@ class SettingsUpdateIn(BaseModel):
     ad_banner_text: str | None = Field(default=None, max_length=300)
     ad_banner_image_url: str | None = Field(default=None, max_length=500)
     ad_banner_link: str | None = Field(default=None, max_length=500)
+    popup_ad_enabled: bool | None = None
+    popup_ad_title: str | None = Field(default=None, max_length=120)
+    popup_ad_text: str | None = Field(default=None, max_length=400)
+    popup_ad_image_url: str | None = Field(default=None, max_length=500)
+    popup_ad_link: str | None = Field(default=None, max_length=500)
     adult_verifier_enabled: bool | None = None
     adult_unlock_hours: int | None = Field(default=None, ge=1, le=168)
     adult_backup_pin: str | None = Field(default=None, max_length=32)

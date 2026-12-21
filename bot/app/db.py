@@ -596,6 +596,11 @@ class Database:
                     "ad_banner_image_url": "",
                     "ad_banner_link": "",
                     "ad_banner_clicks": 0,
+                    "popup_ad_enabled": False,
+                    "popup_ad_title": "",
+                    "popup_ad_text": "",
+                    "popup_ad_image_url": "",
+                    "popup_ad_link": "",
                     "adult_verifier_enabled": False,
                     "adult_unlock_hours": 12,
                     "adult_backup_pin": "",
@@ -635,6 +640,11 @@ class Database:
         doc.setdefault("ad_banner_image_url", "")
         doc.setdefault("ad_banner_link", "")
         doc.setdefault("ad_banner_clicks", 0)
+        doc.setdefault("popup_ad_enabled", False)
+        doc.setdefault("popup_ad_title", "")
+        doc.setdefault("popup_ad_text", "")
+        doc.setdefault("popup_ad_image_url", "")
+        doc.setdefault("popup_ad_link", "")
         doc.setdefault("adult_verifier_enabled", False)
         doc.setdefault("adult_unlock_hours", 12)
         doc.setdefault("adult_backup_pin", "")

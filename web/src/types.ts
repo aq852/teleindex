@@ -78,6 +78,11 @@ export interface PublicConfig {
   ad_banner_image_url?: string;
   ad_banner_link?: string;
   ad_banner_clicks?: number;
+  popup_ad_enabled?: boolean;
+  popup_ad_title?: string;
+  popup_ad_text?: string;
+  popup_ad_image_url?: string;
+  popup_ad_link?: string;
   adult_verifier_enabled?: boolean;
   adult_unlock_hours?: number;
   adult_backup_pin?: string;

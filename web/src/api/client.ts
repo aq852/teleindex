@@ -183,6 +183,11 @@ export function adminUpdateSettings(
     ad_banner_text?: string;
     ad_banner_image_url?: string;
     ad_banner_link?: string;
+    popup_ad_enabled?: boolean;
+    popup_ad_title?: string;
+    popup_ad_text?: string;
+    popup_ad_image_url?: string;
+    popup_ad_link?: string;
     adult_verifier_enabled?: boolean;
     adult_unlock_hours?: number;
     adult_backup_pin?: string;

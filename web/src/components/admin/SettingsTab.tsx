@@ -33,6 +33,11 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [adBannerImageUrl, setAdBannerImageUrl] = useState('');
   const [adBannerLink, setAdBannerLink] = useState('');
   const [adBannerClicks, setAdBannerClicks] = useState(0);
+  const [popupAdEnabled, setPopupAdEnabled] = useState(false);
+  const [popupAdTitle, setPopupAdTitle] = useState('');
+  const [popupAdText, setPopupAdText] = useState('');
+  const [popupAdImageUrl, setPopupAdImageUrl] = useState('');
+  const [popupAdLink, setPopupAdLink] = useState('');
   const [adultVerifierEnabled, setAdultVerifierEnabled] = useState(false);
   const [adultUnlockHours, setAdultUnlockHours] = useState(12);
   const [adultBackupPin, setAdultBackupPin] = useState('');
@@ -72,6 +77,11 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setAdBannerImageUrl(cfg.ad_banner_image_url || '');
       setAdBannerLink(cfg.ad_banner_link || '');
       setAdBannerClicks(cfg.ad_banner_clicks ?? 0);
+      setPopupAdEnabled(Boolean(cfg.popup_ad_enabled));
+      setPopupAdTitle(cfg.popup_ad_title || '');
+      setPopupAdText(cfg.popup_ad_text || '');
+      setPopupAdImageUrl(cfg.popup_ad_image_url || '');
+      setPopupAdLink(cfg.popup_ad_link || '');
       setAdultVerifierEnabled(Boolean(cfg.adult_verifier_enabled));
       setAdultUnlockHours(cfg.adult_unlock_hours ?? 12);
       setAdultBackupPin(cfg.adult_backup_pin || '');
@@ -127,6 +137,11 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       ad_banner_text: adBannerText,
       ad_banner_image_url: adBannerImageUrl,
       ad_banner_link: adBannerLink,
+      popup_ad_enabled: popupAdEnabled,
+      popup_ad_title: popupAdTitle,
+      popup_ad_text: popupAdText,
+      popup_ad_image_url: popupAdImageUrl,
+      popup_ad_link: popupAdLink,
       adult_verifier_enabled: adultVerifierEnabled,
       adult_unlock_hours: Number(adultUnlockHours) || 12,
       adult_backup_pin: adultBackupPin,
@@ -405,6 +420,41 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           onChange={(e) => setAdBannerLink(e.target.value)}
           placeholder="Click Target URL (https://...)"
           className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+      </div>
+      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <label className="flex items-center gap-2 text-xs font-medium text-purple-300">
+          <input
+            type="checkbox"
+            checked={popupAdEnabled}
+            onChange={(e) => setPopupAdEnabled(e.target.checked)}
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          24h Popup Ad (Shows once per 24h; VIPs skip)
+        </label>
+        <input
+          value={popupAdTitle}
+          onChange={(e) => setPopupAdTitle(e.target.value)}
+          placeholder="Popup Title (e.g. Special Offer / Join Channel)"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-purple-500"
+        />
+        <input
+          value={popupAdText}
+          onChange={(e) => setPopupAdText(e.target.value)}
+          placeholder="Popup Message"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-purple-500"
+        />
+        <input
+          value={popupAdImageUrl}
+          onChange={(e) => setPopupAdImageUrl(e.target.value)}
+          placeholder="Popup Image URL (optional)"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-purple-500"
+        />
+        <input
+          value={popupAdLink}
+          onChange={(e) => setPopupAdLink(e.target.value)}
+          placeholder="Popup Button Link (https://...)"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-purple-500"
         />
       </div>
       <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
