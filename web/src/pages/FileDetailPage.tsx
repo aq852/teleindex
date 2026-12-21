@@ -75,14 +75,16 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
     setSeasonTab('all');
     setAdultBlurred(localStorage.getItem('teleindex_safe_blur') !== '0');
     setSaved(isWatchlisted(shortId));
-    if (initialGroup && initialGroup.variants.some((v) => v.short_id === shortId)) {
+    const hasInitial = Boolean(
+      initialGroup && initialGroup.variants.some((v) => v.short_id === shortId)
+    );
+    if (hasInitial && initialGroup) {
       setGroup(initialGroup);
       setLoading(false);
-      return;
     }
 
     let active = true;
-    setLoading(true);
+    if (!hasInitial) setLoading(true);
     fetchFileById(shortId, vipUserId)
       .then(async (item: FileItem) => {
         if (!active) return;
