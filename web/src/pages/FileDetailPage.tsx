@@ -101,7 +101,11 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
           const matched = grouped.find((g) =>
             g.variants.some((v) => v.short_id === shortId)
           );
-          if (active && matched) {
+          if (
+            active &&
+            matched &&
+            (!initialGroup || matched.variants.length >= initialGroup.variants.length)
+          ) {
             setGroup(matched);
             return;
           }
