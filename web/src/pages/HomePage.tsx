@@ -32,11 +32,11 @@ import type { FileItem, PublicConfig, StatsResponse } from '../types';
 import { formatBytes } from '../utils/format';
 import { groupFilesByTime } from '../utils/timeGroup';
 import { groupFilesByTitle, type GroupedFileItem } from '../utils/titleGroup';
-import { getWatchlistIds, toggleWatchlistId } from '../utils/watchlist';
+import { getRecentViewedIds, getWatchlistIds, toggleWatchlistId } from '../utils/watchlist';
 
 const CATEGORIES = [
   { id: 'all', label: 'All' },
-  { id: 'saved', label: 'Saved' },
+  { id: 'saved', label: 'My List' },
   { id: 'video', label: 'Video' },
   { id: 'document', label: 'Document' },
   { id: 'archive', label: 'Archive' },
@@ -99,6 +99,11 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   );
   const [isVip, setIsVip] = useState(false);
   const [watchlistIds, setWatchlistIds] = useState<string[]>(() => getWatchlistIds());
+  const [recentViewedIds] = useState<string[]>(() => getRecentViewedIds());
+  const myListIds = useMemo(
+    () => Array.from(new Set([...watchlistIds, ...recentViewedIds])),
+    [watchlistIds, recentViewedIds]
+  );
   const [searchFocused, setSearchFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
     try {
@@ -292,9 +297,9 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
 
   const visibleFiles = useMemo(() => {
     if (category !== 'saved') return files;
-    const set = new Set(watchlistIds);
+    const set = new Set(myListIds);
     return files.filter((f) => set.has(f.short_id));
-  }, [files, category, watchlistIds]);
+  }, [files, category, myListIds]);
 
   const extraWords = useMemo(
     () =>
@@ -620,7 +625,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                 }`}
               >
                 {cat.id === 'saved' && <Bookmark className="h-3 w-3" />}
-                {cat.id === 'saved' ? `Saved (${watchlistIds.length})` : cat.label}
+                {cat.id === 'saved' ? `My List (${myListIds.length})` : cat.label}
               </button>
             ))}
             {category === 'adult' && (
@@ -841,7 +846,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
         ) : groupedByTitle.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 py-16 text-center dark:border-zinc-800">
             <p className="text-base font-medium text-slate-600 dark:text-zinc-300">
-              {category === 'saved' ? 'Your watchlist is empty' : 'No files found'}
+              {category === 'saved' ? 'Your My List is empty' : 'No files found'}
             </p>
             <p className="mt-1 text-xs text-zinc-500">
               {category === 'saved'
