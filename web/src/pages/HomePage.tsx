@@ -387,7 +387,11 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                   if (e.key === 'Escape') setSearchFocused(false);
                 }}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search movies, series, files..."
+                placeholder={
+                  category === 'adult'
+                    ? 'Search 18+ files...'
+                    : 'Search movies, series, files...'
+                }
                 className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-10 pr-8 text-sm outline-none transition focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 dark:border-zinc-800 dark:bg-zinc-900"
               />
               {q && (

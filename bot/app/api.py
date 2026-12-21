@@ -201,7 +201,7 @@ def create_api_app(
             excluded = [
                 ch["chat_id"] for ch in channels if not ch.get("show_on_homepage", True)
             ]
-        elif q and q.strip():
+        elif q and q.strip() and category != "adult":
             excluded = [
                 ch["chat_id"] for ch in channels if not ch.get("show_in_search", True)
             ]

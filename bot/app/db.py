@@ -51,6 +51,7 @@ class Database:
                 [("chat_id", ASCENDING), ("message_id", ASCENDING)], unique=True
             )
             await col.create_index([("message_date", DESCENDING)])
+            await col.create_index([("indexed_at", DESCENDING)])
             await col.create_index("category")
         await self.channels.create_index("chat_id", unique=True)
         await self.index_jobs.create_index("job_id", unique=True)
@@ -238,11 +239,12 @@ class Database:
                     for tok in tokens
                 ]
 
-        sort_spec = [("message_date", DESCENDING)]
+        date_field = "indexed_at" if category == "adult" else "message_date"
+        sort_spec = [(date_field, DESCENDING)]
         if sort == "oldest":
-            sort_spec = [("message_date", ASCENDING)]
+            sort_spec = [(date_field, ASCENDING)]
         elif sort == "largest":
-            sort_spec = [("file_size", DESCENDING), ("message_date", DESCENDING)]
+            sort_spec = [("file_size", DESCENDING), (date_field, DESCENDING)]
 
         if len(self.file_collections) == 1:
             total = await self.file_collections[0].count_documents(query)
@@ -273,18 +275,18 @@ class Database:
         )
         merged = [item for sub in shard_lists for item in sub]
         if sort == "oldest":
-            merged.sort(key=lambda d: d.get("message_date") or datetime.min.replace(tzinfo=timezone.utc))
+            merged.sort(key=lambda d: d.get(date_field) or datetime.min.replace(tzinfo=timezone.utc))
         elif sort == "largest":
             merged.sort(
                 key=lambda d: (
                     d.get("file_size", 0) or 0,
-                    d.get("message_date") or datetime.min.replace(tzinfo=timezone.utc),
+                    d.get(date_field) or datetime.min.replace(tzinfo=timezone.utc),
                 ),
                 reverse=True,
             )
         else:
             merged.sort(
-                key=lambda d: d.get("message_date") or datetime.min.replace(tzinfo=timezone.utc),
+                key=lambda d: d.get(date_field) or datetime.min.replace(tzinfo=timezone.utc),
                 reverse=True,
             )
         skip = max(page - 1, 0) * limit

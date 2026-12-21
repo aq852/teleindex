@@ -627,3 +627,64 @@ async def test_stream_range_and_size_limit():
 
         too_big = await ac.get(f"/api/stream/{sid_big}")
         assert too_big.status_code == 413
+
+
+@pytest.mark.asyncio
+async def test_adult_index_wise_sort_and_scoped_search():
+    import asyncio
+    from datetime import timedelta
+
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_adult_index_sort"])
+    await db.ensure_indexes()
+
+    await db.upsert_channel(
+        {
+            "chat_id": -100666,
+            "title": "18+ Vault",
+            "role": "index_source",
+            "is_adult": True,
+            "show_in_search": False,
+        }
+    )
+
+    # First indexed: newer message_date (today)
+    await db.upsert_file(
+        {
+            "chat_id": -100666,
+            "message_id": 1,
+            "file_id": "a1",
+            "file_unique_id": "ua1",
+            "file_name": "Adult.NewPost.mp4",
+            "file_size": 1000,
+            "category": "adult",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    await asyncio.sleep(0.02)
+    # Second indexed: 6 months old message_date, but indexed AFTER -> must appear FIRST in 18+
+    await db.upsert_file(
+        {
+            "chat_id": -100666,
+            "message_id": 2,
+            "file_id": "a2",
+            "file_unique_id": "ua2",
+            "file_name": "Adult.OldPost.mp4",
+            "file_size": 1000,
+            "category": "adult",
+            "message_date": datetime.now(timezone.utc) - timedelta(days=180),
+        }
+    )
+
+    api = create_api_app(db=db, settings=Settings(ADMIN_API_KEY="k"), backfill_manager=None)
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        res = (await ac.get("/api/files?category=adult")).json()
+        assert [i["file_name"] for i in res["items"]] == [
+            "Adult.OldPost.mp4",
+            "Adult.NewPost.mp4",
+        ]
+
+        # Search inside 18+ works even when channel has show_in_search=False
+        search_res = (await ac.get("/api/files?category=adult&q=OldPost")).json()
+        assert search_res["total"] == 1
+        assert search_res["items"][0]["file_name"] == "Adult.OldPost.mp4"
