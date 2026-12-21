@@ -655,32 +655,32 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
             onClick={() => {
               trackAdClick().catch(() => {});
             }}
-            className="mb-5 flex flex-col items-center justify-between gap-3 overflow-hidden rounded-2xl border border-sky-500/30 bg-gradient-to-r from-sky-950/60 via-zinc-900 to-rose-950/50 p-3.5 transition hover:border-sky-400/60 sm:flex-row"
+            className="mb-5 flex items-center justify-between gap-3 overflow-hidden rounded-2xl border border-zinc-800 bg-gradient-to-r from-zinc-900 via-zinc-900 to-rose-950/40 p-2.5 transition hover:border-rose-500/50 sm:p-3"
           >
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
               {config.ad_banner_image_url && (
                 <img
                   src={config.ad_banner_image_url}
                   alt="Sponsored"
                   loading="lazy"
                   decoding="async"
-                  className="h-12 w-24 rounded-lg object-cover"
+                  className="h-11 w-20 shrink-0 rounded-lg object-cover sm:h-12 sm:w-24"
                 />
               )}
-              <div>
-                <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-sky-300">
+              <div className="min-w-0">
+                <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-rose-300">
                   Sponsored
                 </span>
                 {config.ad_banner_text && (
-                  <p className="mt-1 text-sm font-medium text-zinc-100">
+                  <p className="mt-0.5 truncate text-xs font-semibold text-zinc-100 sm:text-sm">
                     {config.ad_banner_text}
                   </p>
                 )}
               </div>
             </div>
             {config.ad_banner_link && (
-              <span className="shrink-0 rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white">
-                Open Link
+              <span className="shrink-0 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-rose-600/30">
+                Open
               </span>
             )}
           </a>
