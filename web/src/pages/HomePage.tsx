@@ -664,7 +664,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
                   alt="Sponsored"
                   loading="lazy"
                   decoding="async"
-                  className="h-11 w-20 shrink-0 rounded-lg object-cover sm:h-12 sm:w-24"
+                  className="h-14 w-28 shrink-0 rounded-lg object-cover sm:h-16 sm:w-32"
                 />
               )}
               <div className="min-w-0">
