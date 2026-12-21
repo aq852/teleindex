@@ -1,5 +1,16 @@
 import { useState } from 'react';
-import { ArrowLeft, KeyRound } from 'lucide-react';
+import {
+  Activity,
+  ArrowLeft,
+  Crown,
+  FolderKanban,
+  History,
+  KeyRound,
+  Lock,
+  Radio,
+  ShieldCheck,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { adminListChannels } from '../api/client';
 import { BackfillTab } from '../components/admin/BackfillTab';
 import { ChannelsTab } from '../components/admin/ChannelsTab';
@@ -32,14 +43,19 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
 
   if (!adminKey) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-4 text-slate-100">
+      <div className="flex min-h-screen items-center justify-center bg-[#09090b] p-4 text-zinc-100">
         <form
           onSubmit={handleLogin}
-          className="w-full max-w-sm space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl"
+          className="w-full max-w-sm space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/80 p-6 shadow-2xl shadow-rose-950/20 backdrop-blur"
         >
-          <div className="flex items-center gap-2 text-sky-400">
-            <KeyRound className="h-5 w-5" />
-            <h1 className="text-lg font-bold text-white">Admin Access</h1>
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-600/20 text-rose-400">
+              <KeyRound className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold text-white">TeleIndex Admin</h1>
+              <p className="text-xs text-zinc-400">Enter your ADMIN_API_KEY to continue</p>
+            </div>
           </div>
           <input
             type="password"
@@ -47,22 +63,22 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
             value={inputKey}
             onChange={(e) => setInputKey(e.target.value)}
             placeholder="Enter ADMIN_API_KEY"
-            className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm outline-none focus:border-sky-500"
+            className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white outline-none transition focus:border-rose-500"
           />
           {authError && <p className="text-xs text-rose-400">{authError}</p>}
           <div className="flex gap-2">
             <button
               type="button"
               onClick={onBack}
-              className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300"
+              className="rounded-xl border border-zinc-700 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
             >
               Back
             </button>
             <button
               type="submit"
-              className="flex-1 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500"
+              className="flex-1 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-rose-600/30 transition hover:bg-rose-500"
             >
-              Unlock
+              Unlock Dashboard
             </button>
           </div>
         </form>
@@ -70,52 +86,65 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
     );
   }
 
+  const tabs: Array<{ id: Tab; label: string; Icon: typeof Radio }> = [
+    { id: 'channels', label: 'Channels & FSub', Icon: Radio },
+    { id: 'backfill', label: 'Backfill', Icon: History },
+    { id: 'files', label: 'Manage Files', Icon: FolderKanban },
+    { id: 'premium', label: 'VIP, Codes & Bans', Icon: Crown },
+    { id: 'logs', label: 'Stats & Broadcast', Icon: Activity },
+    { id: 'settings', label: 'Settings', Icon: SlidersHorizontal },
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-950/90">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
+    <div className="min-h-screen bg-[#09090b] text-zinc-100">
+      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090b]/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
           <div className="flex items-center gap-3">
             <button
               onClick={onBack}
-              className="rounded-xl border border-slate-800 p-2 text-slate-300 hover:bg-slate-900"
+              className="rounded-xl border border-zinc-800 bg-zinc-900 p-2 text-zinc-300 transition hover:border-rose-500/50 hover:text-white"
+              title="Back to Portal"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
-            <h1 className="text-lg font-bold">TeleIndex Admin</h1>
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-600 text-white shadow-sm shadow-rose-600/30">
+                <ShieldCheck className="h-4 w-4" />
+              </div>
+              <div>
+                <h1 className="text-sm font-bold text-white sm:text-base">TeleIndex Admin</h1>
+                <p className="hidden text-[11px] text-zinc-400 sm:block">
+                  Control channels, VIPs, ads, shortener &amp; bot settings
+                </p>
+              </div>
+            </div>
           </div>
           <button
             onClick={() => {
               sessionStorage.removeItem('teleindex_admin_key');
               setAdminKey('');
             }}
-            className="text-xs text-slate-400 hover:text-slate-200"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-rose-500/50 hover:text-white"
           >
+            <Lock className="h-3.5 w-3.5" />
             Lock
           </button>
         </div>
       </header>
 
       <div className="mx-auto max-w-6xl px-4 py-6">
-        <div className="mb-6 flex flex-wrap gap-2 border-b border-slate-800 pb-3">
-          {(
-            [
-              ['channels', 'Channels & Force Join'],
-              ['backfill', 'Historical Backfill'],
-              ['files', 'Manage Files'],
-              ['premium', 'Premium Users'],
-              ['logs', 'Logs & Stats'],
-              ['settings', 'Settings'],
-            ] as const
-          ).map(([id, label]) => (
+        <div className="no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-zinc-800/80 pb-3">
+          {tabs.map(({ id, label, Icon }) => (
             <button
               key={id}
               onClick={() => setTab(id)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                 tab === id
-                  ? 'bg-sky-600 text-white'
-                  : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                  ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/30'
+                  : 'border border-zinc-800/80 bg-zinc-900/60 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
               }`}
             >
+              <Icon className="h-3.5 w-3.5" />
               {label}
             </button>
           ))}
