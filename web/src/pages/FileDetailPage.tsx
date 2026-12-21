@@ -26,7 +26,7 @@ import { FileCard } from '../components/FileCard';
 import type { FileItem, PublicConfig } from '../types';
 import { formatBytes } from '../utils/format';
 import { groupFilesByTitle, parseFileTitle, type GroupedFileItem } from '../utils/titleGroup';
-import { isWatchlisted, toggleWatchlistId } from '../utils/watchlist';
+import { addRecentViewedId, isWatchlisted, toggleWatchlistId } from '../utils/watchlist';
 
 interface FileDetailPageProps {
   shortId: string;
@@ -71,6 +71,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
   );
 
   useEffect(() => {
+    addRecentViewedId(shortId);
     setQualityTab('all');
     setSeasonTab('all');
     setAdultBlurred(localStorage.getItem('teleindex_safe_blur') !== '0');
