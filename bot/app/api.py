@@ -10,12 +10,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.bot_handlers import run_broadcast
+from app.bot_handlers import _shorten_url, run_broadcast
 from app.config import Settings
 from app.db import Database
 from app.digest import send_daily_digest
 from app.extractor import build_channel_link
 from app.models import (
+    AdultStartVerifyIn,
+    AdultVerifyIn,
     BackfillIn,
     BanUserIn,
     BroadcastIn,
@@ -145,7 +147,49 @@ def create_api_app(
             "stream_enabled": bool(gs.get("stream_enabled", False)),
             "maintenance_mode": bool(gs.get("maintenance_mode", False)),
             "maintenance_message": gs.get("maintenance_message") or "",
+            "ad_banner_enabled": bool(gs.get("ad_banner_enabled", False)),
+            "ad_banner_text": gs.get("ad_banner_text") or "",
+            "ad_banner_image_url": gs.get("ad_banner_image_url") or "",
+            "ad_banner_link": gs.get("ad_banner_link") or "",
+            "adult_verifier_enabled": bool(gs.get("adult_verifier_enabled", False)),
+            "adult_unlock_hours": int(gs.get("adult_unlock_hours", 12)),
         }
+
+    @app.post("/api/ad-click")
+    async def track_ad_click() -> dict[str, bool]:
+        await db.increment_ad_clicks()
+        return {"ok": True}
+
+    @app.post("/api/adult/start-verify")
+    async def adult_start_verify(payload: AdultStartVerifyIn) -> dict[str, str]:
+        gs = await db.get_global_settings()
+        token = await db.create_adult_token(ttl_minutes=15)
+        base_ret = payload.return_url.strip()
+        sep = "&" if "?" in base_ret else "?"
+        target_url = f"{base_ret}{sep}adult_unlock={token}"
+        if gs.get("shortener_url") and gs.get("shortener_api_key"):
+            short_url = await _shorten_url(
+                gs["shortener_url"], gs["shortener_api_key"], target_url
+            )
+            if short_url:
+                return {"url": short_url}
+        return {"url": target_url}
+
+    @app.post("/api/adult/verify")
+    async def adult_verify(payload: AdultVerifyIn) -> dict[str, Any]:
+        gs = await db.get_global_settings()
+        hours = int(gs.get("adult_unlock_hours", 12))
+        if payload.pin is not None:
+            expected = (gs.get("adult_backup_pin") or "").strip()
+            if expected and hmac.compare_digest(payload.pin.strip(), expected):
+                return {"unlocked": True, "hours": hours}
+            raise HTTPException(status_code=403, detail="Invalid PIN")
+        if payload.token:
+            ok = await db.consume_adult_token(payload.token)
+            if ok:
+                return {"unlocked": True, "hours": hours}
+            raise HTTPException(status_code=400, detail="Invalid or expired verification token")
+        raise HTTPException(status_code=400, detail="Token or PIN required")
 
     @app.get("/api/premium-status")
     async def premium_status(user_id: int = Query(...)) -> dict[str, Any]:
@@ -168,9 +212,21 @@ def create_api_app(
         hidden_home = [
             ch["chat_id"] for ch in channels if not ch.get("show_on_homepage", True)
         ]
+        pinned = await db.get_pinned_files(
+            limit=limit, exclude_chat_ids=hidden_home or None
+        )
         items = await db.get_trending_files(
             limit=limit, exclude_chat_ids=hidden_home or None
         )
+        seen_ids: set[str] = set()
+        combined: list[dict[str, Any]] = []
+        for it in [*pinned, *items]:
+            sid = it.get("short_id") or ""
+            if sid and sid not in seen_ids:
+                seen_ids.add(sid)
+                combined.append(it)
+            if len(combined) >= limit:
+                break
         return [
             _enrich_file(
                 item,
@@ -178,7 +234,7 @@ def create_api_app(
                 prem,
                 bool(ch_map.get(item["chat_id"], {}).get("show_channel_link", True)),
             )
-            for item in items
+            for item in combined
         ]
 
     @app.get("/api/files")

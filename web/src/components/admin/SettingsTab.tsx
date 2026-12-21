@@ -28,6 +28,14 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [streamEnabled, setStreamEnabled] = useState(false);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [maintenanceMessage, setMaintenanceMessage] = useState('');
+  const [adBannerEnabled, setAdBannerEnabled] = useState(false);
+  const [adBannerText, setAdBannerText] = useState('');
+  const [adBannerImageUrl, setAdBannerImageUrl] = useState('');
+  const [adBannerLink, setAdBannerLink] = useState('');
+  const [adBannerClicks, setAdBannerClicks] = useState(0);
+  const [adultVerifierEnabled, setAdultVerifierEnabled] = useState(false);
+  const [adultUnlockHours, setAdultUnlockHours] = useState(12);
+  const [adultBackupPin, setAdultBackupPin] = useState('');
   const [cleanWords, setCleanWords] = useState('');
   const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
   const [premiumChannelEnabled, setPremiumChannelEnabled] = useState(false);
@@ -59,6 +67,14 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setStreamEnabled(Boolean(cfg.stream_enabled));
       setMaintenanceMode(Boolean(cfg.maintenance_mode));
       setMaintenanceMessage(cfg.maintenance_message || '');
+      setAdBannerEnabled(Boolean(cfg.ad_banner_enabled));
+      setAdBannerText(cfg.ad_banner_text || '');
+      setAdBannerImageUrl(cfg.ad_banner_image_url || '');
+      setAdBannerLink(cfg.ad_banner_link || '');
+      setAdBannerClicks(cfg.ad_banner_clicks ?? 0);
+      setAdultVerifierEnabled(Boolean(cfg.adult_verifier_enabled));
+      setAdultUnlockHours(cfg.adult_unlock_hours ?? 12);
+      setAdultBackupPin(cfg.adult_backup_pin || '');
       setCleanWords(cfg.clean_words || '');
       setHiddenCategories(cfg.hidden_categories || []);
       setPremiumChannelEnabled(Boolean(cfg.premium_channel_enabled));
@@ -107,6 +123,13 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       stream_enabled: streamEnabled,
       maintenance_mode: maintenanceMode,
       maintenance_message: maintenanceMessage,
+      ad_banner_enabled: adBannerEnabled,
+      ad_banner_text: adBannerText,
+      ad_banner_image_url: adBannerImageUrl,
+      ad_banner_link: adBannerLink,
+      adult_verifier_enabled: adultVerifierEnabled,
+      adult_unlock_hours: Number(adultUnlockHours) || 12,
+      adult_backup_pin: adultBackupPin,
       clean_words: cleanWords,
       hidden_categories: hiddenCategories,
       premium_channel_enabled: premiumChannelEnabled,
@@ -351,6 +374,66 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           placeholder="We are currently undergoing maintenance. Please check back shortly!"
           className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-amber-500"
         />
+      </div>
+      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <div className="flex items-center justify-between">
+          <label className="flex items-center gap-2 text-xs font-medium text-sky-300">
+            <input
+              type="checkbox"
+              checked={adBannerEnabled}
+              onChange={(e) => setAdBannerEnabled(e.target.checked)}
+              className="rounded border-slate-600 bg-slate-900"
+            />
+            Site-Wide Ad Banner (Hidden automatically for VIPs)
+          </label>
+          <span className="text-[11px] text-slate-400">Clicks: {adBannerClicks}</span>
+        </div>
+        <input
+          value={adBannerText}
+          onChange={(e) => setAdBannerText(e.target.value)}
+          placeholder="Banner Text (e.g. Join our main channel for daily updates!)"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+        <input
+          value={adBannerImageUrl}
+          onChange={(e) => setAdBannerImageUrl(e.target.value)}
+          placeholder="Banner Image URL (optional)"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+        <input
+          value={adBannerLink}
+          onChange={(e) => setAdBannerLink(e.target.value)}
+          placeholder="Click Target URL (https://...)"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+        />
+      </div>
+      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <label className="flex items-center gap-2 text-xs font-medium text-rose-300">
+          <input
+            type="checkbox"
+            checked={adultVerifierEnabled}
+            onChange={(e) => setAdultVerifierEnabled(e.target.checked)}
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          18+ Link Shortener Verifier (Free users verify to unlock; VIPs skip)
+        </label>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <input
+            type="number"
+            min={1}
+            max={168}
+            value={adultUnlockHours}
+            onChange={(e) => setAdultUnlockHours(Number(e.target.value))}
+            placeholder="Unlock Hours (e.g. 12)"
+            className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-rose-500"
+          />
+          <input
+            value={adultBackupPin}
+            onChange={(e) => setAdultBackupPin(e.target.value)}
+            placeholder="Optional Backup PIN (e.g. 6969)"
+            className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-rose-500"
+          />
+        </div>
       </div>
       <div>
         <label className="mb-1 block text-xs font-medium text-slate-400">

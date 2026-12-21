@@ -688,3 +688,70 @@ async def test_adult_index_wise_sort_and_scoped_search():
         search_res = (await ac.get("/api/files?category=adult&q=OldPost")).json()
         assert search_res["total"] == 1
         assert search_res["items"][0]["file_name"] == "Adult.OldPost.mp4"
+
+
+@pytest.mark.asyncio
+async def test_ad_banner_adult_verifier_and_admin_pin():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_ads_verifier_pin"])
+    await db.ensure_indexes()
+
+    sid_normal, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 1,
+            "file_id": "fn1",
+            "file_unique_id": "un1",
+            "file_name": "TopClicks.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    await db.increment_clicks(sid_normal)
+    await db.increment_clicks(sid_normal)
+
+    sid_pinned, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 2,
+            "file_id": "fp1",
+            "file_unique_id": "up1",
+            "file_name": "PinnedMovie.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    api = create_api_app(db=db, settings=Settings(ADMIN_API_KEY="k"), backfill_manager=None)
+    headers = {"X-Admin-Key": "k"}
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        # 1. Admin Pin appears first in trending
+        await ac.patch(f"/api/admin/files/{sid_pinned}", headers=headers, json={"pinned": True})
+        trending = (await ac.get("/api/trending")).json()
+        assert trending[0]["short_id"] == sid_pinned
+
+        # 2. Ad Banner click tracking
+        await ac.patch(
+            "/api/admin/settings",
+            headers=headers,
+            json={"ad_banner_enabled": True, "ad_banner_text": "Join Us"},
+        )
+        assert (await ac.post("/api/ad-click")).status_code == 200
+        adm_cfg = (await ac.get("/api/admin/settings", headers=headers)).json()
+        assert adm_cfg["ad_banner_clicks"] == 1
+
+        # 3. 18+ Verifier token (one-time) + Backup PIN
+        await ac.patch(
+            "/api/admin/settings",
+            headers=headers,
+            json={"adult_verifier_enabled": True, "adult_unlock_hours": 12, "adult_backup_pin": "6969"},
+        )
+        start_res = (await ac.post("/api/adult/start-verify", json={"return_url": "https://site.test/"})).json()
+        tok = start_res["url"].split("adult_unlock=", 1)[1]
+        ok_tok = await ac.post("/api/adult/verify", json={"token": tok})
+        assert ok_tok.status_code == 200 and ok_tok.json()["hours"] == 12
+        assert (await ac.post("/api/adult/verify", json={"token": tok})).status_code == 400
+        assert (await ac.post("/api/adult/verify", json={"pin": "6969"})).status_code == 200
+        assert (await ac.post("/api/adult/verify", json={"pin": "0000"})).status_code == 403

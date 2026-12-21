@@ -100,12 +100,20 @@ class SettingsUpdateIn(BaseModel):
     stream_enabled: bool | None = None
     maintenance_mode: bool | None = None
     maintenance_message: str | None = Field(default=None, max_length=500)
+    ad_banner_enabled: bool | None = None
+    ad_banner_text: str | None = Field(default=None, max_length=300)
+    ad_banner_image_url: str | None = Field(default=None, max_length=500)
+    ad_banner_link: str | None = Field(default=None, max_length=500)
+    adult_verifier_enabled: bool | None = None
+    adult_unlock_hours: int | None = Field(default=None, ge=1, le=168)
+    adult_backup_pin: str | None = Field(default=None, max_length=32)
     clean_words: str | None = Field(default=None, max_length=1000)
     hidden_categories: list[str] | None = None
 
 
 class FileUpdateIn(BaseModel):
     hidden: bool | None = None
+    pinned: bool | None = None
     file_name: str | None = Field(default=None, min_length=1, max_length=255)
     category: FileCategory | None = None
 
@@ -129,3 +137,12 @@ class RedeemCodeCreateIn(BaseModel):
 class BanUserIn(BaseModel):
     user_id: int
     reason: str = Field(default="", max_length=200)
+
+
+class AdultStartVerifyIn(BaseModel):
+    return_url: str = Field(..., min_length=1, max_length=500)
+
+
+class AdultVerifyIn(BaseModel):
+    token: str | None = Field(default=None, max_length=120)
+    pin: str | None = Field(default=None, max_length=64)

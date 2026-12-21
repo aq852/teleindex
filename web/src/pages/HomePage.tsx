@@ -23,6 +23,9 @@ import {
   fetchPublicConfig,
   fetchStats,
   fetchTrending,
+  startAdultVerify,
+  trackAdClick,
+  verifyAdultAccess,
 } from '../api/client';
 import { FileCard } from '../components/FileCard';
 import type { FileItem, PublicConfig, StatsResponse } from '../types';
@@ -86,6 +89,10 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   const [safeBlur, setSafeBlur] = useState<boolean>(
     () => localStorage.getItem('teleindex_safe_blur') !== '0'
   );
+  const [adultModalOpen, setAdultModalOpen] = useState(false);
+  const [adultPin, setAdultPin] = useState('');
+  const [adultVerifyErr, setAdultVerifyErr] = useState('');
+  const [adultVerifying, setAdultVerifying] = useState(false);
   const [vipUserId, setVipUserId] = useState<string>(
     () => localStorage.getItem('teleindex_vip_uid') || ''
   );
@@ -170,6 +177,25 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   useEffect(() => {
     fetchPublicConfig().then(setConfig).catch(() => {});
     fetchStats().then(setStats).catch(() => {});
+    const params = new URLSearchParams(window.location.search);
+    const unlockTok = params.get('adult_unlock');
+    if (unlockTok) {
+      verifyAdultAccess({ token: unlockTok })
+        .then((res) => {
+          const until = Date.now() + (res.hours || 12) * 3600_000;
+          localStorage.setItem('teleindex_adult_until', String(until));
+          sessionStorage.setItem('teleindex_18_ok', '1');
+          setAdultVerified(true);
+          setCategory('adult');
+          setPage(1);
+        })
+        .catch(() => {})
+        .finally(() => {
+          params.delete('adult_unlock');
+          const qs = params.toString();
+          window.history.replaceState(null, '', qs ? `/?${qs}` : '/');
+        });
+    }
   }, []);
 
   useEffect(() => {
@@ -551,13 +577,21 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
               <button
                 key={cat.id}
                 onClick={() => {
-                  if (cat.id === 'adult' && !adultVerified) {
-                    const ok = window.confirm(
-                      'This category contains 18+ content. Confirm you are 18 or older to view.'
-                    );
-                    if (!ok) return;
-                    sessionStorage.setItem('teleindex_18_ok', '1');
-                    setAdultVerified(true);
+                  if (cat.id === 'adult') {
+                    const until = Number(localStorage.getItem('teleindex_adult_until') || '0');
+                    if (config.adult_verifier_enabled && !isVip && until <= Date.now()) {
+                      setAdultVerifyErr('');
+                      setAdultModalOpen(true);
+                      return;
+                    }
+                    if (!adultVerified) {
+                      const ok = window.confirm(
+                        'This category contains 18+ content. Confirm you are 18 or older to view.'
+                      );
+                      if (!ok) return;
+                      sessionStorage.setItem('teleindex_18_ok', '1');
+                      setAdultVerified(true);
+                    }
                   }
                   setPage(1);
                   setCategory(cat.id);
@@ -597,6 +631,126 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
         {config.maintenance_mode && (
           <div className="mb-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
             🛠️ {config.maintenance_message || 'We are currently undergoing maintenance. Please check back shortly!'}
+          </div>
+        )}
+        {config.ad_banner_enabled && !isVip && (config.ad_banner_text || config.ad_banner_image_url) && (
+          <a
+            href={config.ad_banner_link || '#'}
+            target={config.ad_banner_link ? '_blank' : undefined}
+            rel="noreferrer"
+            onClick={() => {
+              trackAdClick().catch(() => {});
+            }}
+            className="mb-5 flex flex-col items-center justify-between gap-3 overflow-hidden rounded-2xl border border-sky-500/30 bg-gradient-to-r from-sky-950/60 via-zinc-900 to-rose-950/50 p-3.5 transition hover:border-sky-400/60 sm:flex-row"
+          >
+            <div className="flex items-center gap-3">
+              {config.ad_banner_image_url && (
+                <img
+                  src={config.ad_banner_image_url}
+                  alt="Sponsored"
+                  loading="lazy"
+                  decoding="async"
+                  className="h-12 w-24 rounded-lg object-cover"
+                />
+              )}
+              <div>
+                <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-sky-300">
+                  Sponsored
+                </span>
+                {config.ad_banner_text && (
+                  <p className="mt-1 text-sm font-medium text-zinc-100">
+                    {config.ad_banner_text}
+                  </p>
+                )}
+              </div>
+            </div>
+            {config.ad_banner_link && (
+              <span className="shrink-0 rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white">
+                Open Link
+              </span>
+            )}
+          </a>
+        )}
+        {adultModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-md space-y-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-white">18+ Access Verification</h3>
+                <button
+                  onClick={() => setAdultModalOpen(false)}
+                  className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="text-xs text-zinc-400">
+                Verify once via shortener to unlock the 18+ section for{' '}
+                <strong className="text-zinc-200">{config.adult_unlock_hours ?? 12} hours</strong>, or use a VIP account for instant access.
+              </p>
+              <button
+                type="button"
+                disabled={adultVerifying}
+                onClick={async () => {
+                  setAdultVerifying(true);
+                  setAdultVerifyErr('');
+                  try {
+                    const res = await startAdultVerify(window.location.origin + '/');
+                    window.location.href = res.url;
+                  } catch (err) {
+                    setAdultVerifyErr(String(err));
+                    setAdultVerifying(false);
+                  }
+                }}
+                className="w-full rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
+              >
+                {adultVerifying ? 'Preparing link...' : `Verify via Shortener (${config.adult_unlock_hours ?? 12}h Unlock)`}
+              </button>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!adultPin.trim()) return;
+                  setAdultVerifyErr('');
+                  try {
+                    const res = await verifyAdultAccess({ pin: adultPin.trim() });
+                    const until = Date.now() + (res.hours || 12) * 3600_000;
+                    localStorage.setItem('teleindex_adult_until', String(until));
+                    sessionStorage.setItem('teleindex_18_ok', '1');
+                    setAdultVerified(true);
+                    setAdultModalOpen(false);
+                    setAdultPin('');
+                    setPage(1);
+                    setCategory('adult');
+                  } catch {
+                    setAdultVerifyErr('Invalid PIN.');
+                  }
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  value={adultPin}
+                  onChange={(e) => setAdultPin(e.target.value)}
+                  placeholder="Or enter backup PIN..."
+                  className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white outline-none focus:border-rose-500"
+                />
+                <button
+                  type="submit"
+                  className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-700"
+                >
+                  Unlock
+                </button>
+              </form>
+              {config.premium_url && (
+                <a
+                  href={config.premium_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block w-full rounded-xl border border-amber-500/40 bg-amber-500/15 py-2 text-center text-xs font-semibold text-amber-300 hover:bg-amber-500/25"
+                >
+                  Get VIP (Instant Access, No Ads)
+                </a>
+              )}
+              {adultVerifyErr && <p className="text-xs text-rose-400">{adultVerifyErr}</p>}
+            </div>
           </div>
         )}
         {loading ? (

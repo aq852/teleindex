@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, ShieldAlert, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Pin, ShieldAlert, Trash2 } from 'lucide-react';
 import {
   adminBulkDeleteFiles,
   adminDeleteFile,
@@ -147,6 +147,17 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
                 }`}
               >
                 <ShieldAlert className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() =>
+                  adminUpdateFile(adminKey, f.short_id, { pinned: !f.pinned }).then(load)
+                }
+                title={f.pinned ? 'Unpin from Top' : 'Pin to Top'}
+                className={`rounded-lg p-2 hover:bg-slate-800 ${
+                  f.pinned ? 'text-amber-400' : 'text-slate-400 hover:text-amber-400'
+                }`}
+              >
+                <Pin className="h-4 w-4" />
               </button>
               <button
                 onClick={() =>

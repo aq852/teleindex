@@ -43,6 +43,7 @@ class Database:
         self.season_tokens = db["season_tokens"]
         self.redeem_codes = db["redeem_codes"]
         self.banned_users = db["banned_users"]
+        self.adult_tokens = db["adult_tokens"]
 
     async def ensure_indexes(self) -> None:
         for col in self.file_collections:
@@ -61,6 +62,7 @@ class Database:
         await self.premium_users.create_index("expires_at")
         await self.redeem_codes.create_index("code", unique=True)
         await self.banned_users.create_index("user_id", unique=True)
+        await self.adult_tokens.create_index("token", unique=True)
 
     async def _get_shard_used_bytes(self, idx: int) -> int:
         now_ts = time.monotonic()
@@ -589,6 +591,14 @@ class Database:
                     "stream_enabled": False,
                     "maintenance_mode": False,
                     "maintenance_message": "We are currently undergoing maintenance. Please check back shortly!",
+                    "ad_banner_enabled": False,
+                    "ad_banner_text": "",
+                    "ad_banner_image_url": "",
+                    "ad_banner_link": "",
+                    "ad_banner_clicks": 0,
+                    "adult_verifier_enabled": False,
+                    "adult_unlock_hours": 12,
+                    "adult_backup_pin": "",
                     "clean_words": "",
                     "hidden_categories": [],
                 }
@@ -620,6 +630,14 @@ class Database:
             "maintenance_message",
             "We are currently undergoing maintenance. Please check back shortly!",
         )
+        doc.setdefault("ad_banner_enabled", False)
+        doc.setdefault("ad_banner_text", "")
+        doc.setdefault("ad_banner_image_url", "")
+        doc.setdefault("ad_banner_link", "")
+        doc.setdefault("ad_banner_clicks", 0)
+        doc.setdefault("adult_verifier_enabled", False)
+        doc.setdefault("adult_unlock_hours", 12)
+        doc.setdefault("adult_backup_pin", "")
         doc.setdefault("clean_words", "")
         doc.setdefault("hidden_categories", [])
         return doc
@@ -751,6 +769,59 @@ class Database:
         for d in docs:
             d.pop("_id", None)
         return docs
+
+    async def increment_ad_clicks(self) -> None:
+        await self.settings.update_one(
+            {"_id": "global"}, {"$inc": {"ad_banner_clicks": 1}}, upsert=True
+        )
+
+    async def create_adult_token(self, ttl_minutes: int = 15) -> str:
+        token = secrets.token_urlsafe(10).replace("-", "x").replace("_", "y")
+        now = datetime.now(timezone.utc)
+        await self.adult_tokens.insert_one(
+            {
+                "token": token,
+                "used": False,
+                "created_at": now,
+                "expires_at": now + timedelta(minutes=ttl_minutes),
+            }
+        )
+        return token
+
+    async def consume_adult_token(self, token: str) -> bool:
+        now = datetime.now(timezone.utc)
+        doc = await self.adult_tokens.find_one_and_update(
+            {"token": token.strip(), "used": False, "expires_at": {"$gt": now}},
+            {"$set": {"used": True}},
+            return_document=ReturnDocument.AFTER,
+        )
+        return doc is not None
+
+    async def get_pinned_files(
+        self, limit: int = 12, exclude_chat_ids: list[int] | None = None
+    ) -> list[dict[str, Any]]:
+        query: dict[str, Any] = {
+            "hidden": {"$ne": True},
+            "category": {"$ne": "adult"},
+            "pinned": True,
+        }
+        if exclude_chat_ids:
+            query["chat_id"] = {"$nin": exclude_chat_ids}
+        per_col = await asyncio.gather(
+            *[
+                col.find(query, {"_id": 0})
+                .sort("message_date", DESCENDING)
+                .limit(limit)
+                .to_list(length=limit)
+                for col in self.file_collections
+            ]
+        )
+        merged = [item for sub in per_col for item in sub]
+        merged.sort(
+            key=lambda d: d.get("message_date") or datetime.min.replace(tzinfo=timezone.utc),
+            reverse=True,
+        )
+        return merged[:limit]
 
     async def create_job(self, doc: dict[str, Any]) -> dict[str, Any]:
         now = datetime.now(timezone.utc)

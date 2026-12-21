@@ -39,6 +39,7 @@ export interface FileItem {
   message_date: string;
   indexed_at: string;
   hidden: boolean;
+  pinned?: boolean;
   clicks: number;
   bot_link: string;
   channel_link: string;
@@ -72,6 +73,14 @@ export interface PublicConfig {
   stream_enabled?: boolean;
   maintenance_mode?: boolean;
   maintenance_message?: string;
+  ad_banner_enabled?: boolean;
+  ad_banner_text?: string;
+  ad_banner_image_url?: string;
+  ad_banner_link?: string;
+  ad_banner_clicks?: number;
+  adult_verifier_enabled?: boolean;
+  adult_unlock_hours?: number;
+  adult_backup_pin?: string;
 }
 
 export interface StatsResponse {

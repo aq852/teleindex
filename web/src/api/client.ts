@@ -179,6 +179,13 @@ export function adminUpdateSettings(
     stream_enabled?: boolean;
     maintenance_mode?: boolean;
     maintenance_message?: string;
+    ad_banner_enabled?: boolean;
+    ad_banner_text?: string;
+    ad_banner_image_url?: string;
+    ad_banner_link?: string;
+    adult_verifier_enabled?: boolean;
+    adult_unlock_hours?: number;
+    adult_backup_pin?: string;
     clean_words?: string;
     hidden_categories?: string[];
   }
@@ -196,6 +203,29 @@ export function adminSendDigest(
   return request('/api/admin/digest', {
     method: 'POST',
     headers: adminHeaders(adminKey),
+  });
+}
+
+export function trackAdClick(): Promise<{ ok: boolean }> {
+  return request('/api/ad-click', { method: 'POST' });
+}
+
+export function startAdultVerify(returnUrl: string): Promise<{ url: string }> {
+  return request('/api/adult/start-verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ return_url: returnUrl }),
+  });
+}
+
+export function verifyAdultAccess(payload: {
+  token?: string;
+  pin?: string;
+}): Promise<{ unlocked: boolean; hours: number }> {
+  return request('/api/adult/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   });
 }
 
@@ -230,7 +260,7 @@ export function adminListFiles(
 export function adminUpdateFile(
   adminKey: string,
   shortId: string,
-  payload: { hidden?: boolean; file_name?: string; category?: string }
+  payload: { hidden?: boolean; pinned?: boolean; file_name?: string; category?: string }
 ): Promise<FileItem> {
   return request(`/api/admin/files/${shortId}`, {
     method: 'PATCH',
