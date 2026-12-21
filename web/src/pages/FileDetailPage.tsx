@@ -94,7 +94,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
             page: 1,
             limit: 100,
             q: parsed.cleanTitle,
-            category: item.category,
+            ...(item.category === 'adult' ? { category: 'adult' } : {}),
             userId: vipUserId,
           });
           const grouped = groupFilesByTitle(res.items, extraWords);
