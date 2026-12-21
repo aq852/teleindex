@@ -52,6 +52,74 @@ class BackfillManager:
             return True
         return False
 
+    async def pause_job(self, job_id: str) -> bool:
+        await self.db.update_job(job_id, {"status": "paused"})
+        task = self.tasks.get(job_id)
+        if task and not task.done():
+            task.cancel()
+            return True
+        return True
+
+    async def resume_job(self, job_id: str) -> bool:
+        job = await self.db.get_job(job_id)
+        if not job or job.get("status") not in ("paused", "running"):
+            return False
+        if job_id in self.tasks and not self.tasks[job_id].done():
+            return True
+        end_id = int(job.get("end_msg_id", 0))
+        next_start = max(
+            int(job.get("start_msg_id", 1)),
+            int(job.get("current_msg_id", 0)) + 1,
+        )
+        if next_start > end_id:
+            await self.db.update_job(job_id, {"status": "completed"})
+            return True
+        await self.db.update_job(job_id, {"status": "running"})
+        task = asyncio.create_task(
+            self._run_job(
+                job_id,
+                int(job["chat_id"]),
+                next_start,
+                end_id,
+                initial_indexed=int(job.get("indexed_count", 0)),
+                initial_skipped=int(job.get("skipped_count", 0)),
+            )
+        )
+        self.tasks[job_id] = task
+        return True
+
+    async def resume_pending_jobs(self) -> int:
+        """Auto-resume any backfill jobs that were still running before a restart."""
+        jobs = await self.db.list_jobs()
+        resumed = 0
+        for job in jobs:
+            if job.get("status") != "running":
+                continue
+            job_id = job.get("job_id")
+            if not job_id or job_id in self.tasks:
+                continue
+            end_id = int(job.get("end_msg_id", 0))
+            next_start = max(
+                int(job.get("start_msg_id", 1)),
+                int(job.get("current_msg_id", 0)) + 1,
+            )
+            if next_start > end_id:
+                await self.db.update_job(job_id, {"status": "completed"})
+                continue
+            task = asyncio.create_task(
+                self._run_job(
+                    job_id,
+                    int(job["chat_id"]),
+                    next_start,
+                    end_id,
+                    initial_indexed=int(job.get("indexed_count", 0)),
+                    initial_skipped=int(job.get("skipped_count", 0)),
+                )
+            )
+            self.tasks[job_id] = task
+            resumed += 1
+        return resumed
+
     async def _fetch_batch_with_retry(
         self, chat_id: int, ids: list[int]
     ) -> list[Any]:
@@ -74,10 +142,16 @@ class BackfillManager:
                 raise
 
     async def _run_job(
-        self, job_id: str, chat_id: int, start_msg_id: int, end_msg_id: int
+        self,
+        job_id: str,
+        chat_id: int,
+        start_msg_id: int,
+        end_msg_id: int,
+        initial_indexed: int = 0,
+        initial_skipped: int = 0,
     ) -> None:
-        indexed_count = 0
-        skipped_count = 0
+        indexed_count = initial_indexed
+        skipped_count = initial_skipped
         try:
             channels = await self.db.list_channels()
             is_adult_chan = any(
@@ -122,7 +196,9 @@ class BackfillManager:
 
             await self.db.update_job(job_id, {"status": "completed"})
         except asyncio.CancelledError:
-            await self.db.update_job(job_id, {"status": "cancelled"})
+            cur = await self.db.get_job(job_id)
+            if not cur or cur.get("status") != "paused":
+                await self.db.update_job(job_id, {"status": "cancelled"})
         except Exception as exc:
             logger.exception("Backfill job %s failed", job_id)
             await self.db.update_job(

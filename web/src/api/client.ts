@@ -152,6 +152,26 @@ export function adminCancelJob(
   });
 }
 
+export function adminPauseJob(
+  adminKey: string,
+  jobId: string
+): Promise<{ paused: boolean }> {
+  return request(`/api/admin/jobs/${jobId}/pause`, {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminResumeJob(
+  adminKey: string,
+  jobId: string
+): Promise<{ resumed: boolean }> {
+  return request(`/api/admin/jobs/${jobId}/resume`, {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+  });
+}
+
 export function adminGetSettings(adminKey: string): Promise<PublicConfig> {
   return request('/api/admin/settings', { headers: adminHeaders(adminKey) });
 }

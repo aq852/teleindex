@@ -511,6 +511,18 @@ def create_api_app(
         cancelled = await backfill_manager.cancel_job(job_id)
         return {"cancelled": cancelled}
 
+    @app.post("/api/admin/jobs/{job_id}/pause", dependencies=[Depends(require_admin)])
+    async def admin_pause_job(job_id: str) -> dict[str, bool]:
+        if backfill_manager is None:
+            raise HTTPException(status_code=503, detail="Bot client unavailable")
+        return {"paused": await backfill_manager.pause_job(job_id)}
+
+    @app.post("/api/admin/jobs/{job_id}/resume", dependencies=[Depends(require_admin)])
+    async def admin_resume_job(job_id: str) -> dict[str, bool]:
+        if backfill_manager is None:
+            raise HTTPException(status_code=503, detail="Bot client unavailable")
+        return {"resumed": await backfill_manager.resume_job(job_id)}
+
     @app.get("/api/admin/settings", dependencies=[Depends(require_admin)])
     async def admin_get_settings() -> dict[str, Any]:
         return await db.get_global_settings()

@@ -116,7 +116,7 @@ export interface IndexJobItem {
   current_msg_id: number;
   indexed_count: number;
   skipped_count: number;
-  status: 'running' | 'completed' | 'cancelled' | 'failed';
+  status: 'running' | 'paused' | 'completed' | 'cancelled' | 'failed';
   started_at: string;
   updated_at: string;
   error?: string | null;

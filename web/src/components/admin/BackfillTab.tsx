@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Play, Square } from 'lucide-react';
-import { adminCancelJob, adminListJobs, adminStartBackfill } from '../../api/client';
+import { Pause, Play, Square } from 'lucide-react';
+import {
+  adminCancelJob,
+  adminListJobs,
+  adminPauseJob,
+  adminResumeJob,
+  adminStartBackfill,
+} from '../../api/client';
 import type { IndexJobItem } from '../../types';
 
 export function BackfillTab({ adminKey }: { adminKey: string }) {
@@ -93,15 +99,35 @@ export function BackfillTab({ adminKey }: { adminKey: string }) {
                     {job.indexed_count} • Skipped: {job.skipped_count}
                   </p>
                 </div>
-                {job.status === 'running' && (
-                  <button
-                    onClick={() => adminCancelJob(adminKey, job.job_id).then(load)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1 text-xs text-rose-400 hover:bg-rose-500/10"
-                  >
-                    <Square className="h-3 w-3" />
-                    Cancel
-                  </button>
-                )}
+                <div className="flex items-center gap-2">
+                  {job.status === 'running' && (
+                    <>
+                      <button
+                        onClick={() => adminPauseJob(adminKey, job.job_id).then(load)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 px-2.5 py-1 text-xs text-amber-400 hover:bg-amber-500/10"
+                      >
+                        <Pause className="h-3 w-3" />
+                        Pause
+                      </button>
+                      <button
+                        onClick={() => adminCancelJob(adminKey, job.job_id).then(load)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1 text-xs text-rose-400 hover:bg-rose-500/10"
+                      >
+                        <Square className="h-3 w-3" />
+                        Cancel
+                      </button>
+                    </>
+                  )}
+                  {job.status === 'paused' && (
+                    <button
+                      onClick={() => adminResumeJob(adminKey, job.job_id).then(load)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 px-2.5 py-1 text-xs text-emerald-400 hover:bg-emerald-500/10"
+                    >
+                      <Play className="h-3 w-3" />
+                      Resume
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800">
                 <div

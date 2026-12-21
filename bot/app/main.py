@@ -56,6 +56,9 @@ async def run() -> None:
         bot_username = me.username or ""
         logger.info("Telegram bot started as @%s", bot_username)
         await sync_bot_commands(tg_client, settings.admin_id_set)
+        resumed = await backfill_manager.resume_pending_jobs()
+        if resumed:
+            logger.info("Auto-resumed %d interrupted backfill job(s)", resumed)
         delete_task = asyncio.create_task(auto_delete_loop(tg_client, db))
         digest_task = asyncio.create_task(daily_digest_loop(tg_client, db, settings))
     else:

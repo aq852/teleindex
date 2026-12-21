@@ -137,3 +137,50 @@ async def test_backfill_passes_replies_zero_and_sleeps_on_floodwait(monkeypatch)
 
     assert recorded_kwargs[0].get("replies") == 0
     assert 2 in slept
+
+
+@pytest.mark.asyncio
+async def test_backfill_auto_resume_on_startup():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_backfill_resume"])
+    await db.ensure_indexes()
+
+    await db.create_job(
+        {
+            "job_id": "resume-1",
+            "chat_id": -100777,
+            "start_msg_id": 1,
+            "end_msg_id": 4,
+            "current_msg_id": 2,
+            "indexed_count": 2,
+            "skipped_count": 0,
+            "status": "running",
+        }
+    )
+
+    mgr = BackfillManager(FakeBackfillClient(), db, batch_size=2)
+    resumed = await mgr.resume_pending_jobs()
+    assert resumed == 1
+    await mgr.tasks["resume-1"]
+
+    job = await db.get_job("resume-1")
+    assert job["status"] == "completed"
+    assert job["current_msg_id"] == 4
+    assert job["indexed_count"] >= 1
+
+    # Pause & Resume API methods
+    await db.create_job(
+        {
+            "job_id": "pause-1",
+            "chat_id": -100777,
+            "start_msg_id": 1,
+            "end_msg_id": 4,
+            "current_msg_id": 1,
+            "status": "running",
+        }
+    )
+    assert await mgr.pause_job("pause-1") is True
+    assert (await db.get_job("pause-1"))["status"] == "paused"
+    assert await mgr.resume_job("pause-1") is True
+    await mgr.tasks["pause-1"]
+    assert (await db.get_job("pause-1"))["status"] == "completed"
