@@ -49,7 +49,8 @@ _EXT_MAP = {
 
 def categorize_file(file_name: str, mime_type: str | None = None) -> str:
     """Categorize a file by extension first, then MIME type."""
-    ext = Path(file_name).suffix.lower()
+    normalized = re.sub(r"\.\d{3}$", "", file_name)
+    ext = Path(normalized).suffix.lower() or Path(file_name).suffix.lower()
     for category, exts in _EXT_MAP.items():
         if ext in exts:
             return category

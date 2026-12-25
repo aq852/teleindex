@@ -557,7 +557,7 @@ export function adminMarkRequestDone(
   adminKey: string,
   queryLower: string,
   done = true
-): Promise<{ ok: boolean }> {
+): Promise<{ ok: boolean; notified?: number }> {
   const qs = new URLSearchParams({ query_lower: queryLower, done: String(done) });
   return request(`/api/admin/requests/done?${qs.toString()}`, {
     method: 'POST',

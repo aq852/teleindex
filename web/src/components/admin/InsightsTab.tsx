@@ -156,7 +156,12 @@ export function InsightsTab({ adminKey }: { adminKey: string }) {
                   <button
                     type="button"
                     onClick={async () => {
-                      await adminMarkRequestDone(adminKey, req.query_lower, !req.done);
+                      const res = await adminMarkRequestDone(adminKey, req.query_lower, !req.done);
+                      if (!req.done && (res as { notified?: number }).notified) {
+                        setMsg(
+                          `Marked "${req.query}" done & notified ${(res as { notified?: number }).notified} user(s) via DM!`
+                        );
+                      }
                       await loadAll();
                     }}
                     className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${

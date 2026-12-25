@@ -696,11 +696,26 @@ def create_api_app(
         return {"items": await db.list_missing_requests()}
 
     @app.post("/api/admin/requests/done", dependencies=[Depends(require_admin)])
-    async def admin_mark_request_done(query_lower: str = Query(...), done: bool = Query(default=True)) -> dict[str, bool]:
-        ok = await db.mark_missing_request_done(query_lower, done=done)
-        if not ok:
+    async def admin_mark_request_done(
+        query_lower: str = Query(...), done: bool = Query(default=True)
+    ) -> dict[str, Any]:
+        doc = await db.mark_missing_request_done(query_lower, done=done)
+        if not doc:
             raise HTTPException(status_code=404, detail="Request not found")
-        return {"ok": True}
+        notified = 0
+        if done and tg_client is not None:
+            title = doc.get("query") or query_lower
+            for uid in doc.get("requester_ids") or []:
+                try:
+                    await tg_client.send_message(
+                        int(uid),
+                        f"✅ **Good News!**\n\nYour requested title **{title}** is now available! "
+                        "Search on the bot or portal to download it.",
+                    )
+                    notified += 1
+                except Exception:
+                    pass
+        return {"ok": True, "notified": notified}
 
     @app.delete("/api/admin/requests", dependencies=[Depends(require_admin)])
     async def admin_delete_request(query_lower: str = Query(...)) -> dict[str, bool]:

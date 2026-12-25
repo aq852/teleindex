@@ -29,7 +29,8 @@ export interface GroupedFileItem {
 const QUALITY_RE = /\b(2160p|4k|1080p|720p|540p|480p|360p)\b/i;
 const SEASON_EP_RE =
   /(?:\bS(\d{1,2})(?:\s*[\[\(]?\s*E(?:P)?\s*(\d{1,3})(?:\s*[-–to]+\s*E?(?:P)?\s*\d{1,3})?[\]\)]?|\s+Complete\b)|[\[\(]?\bE(?:P)?\s*(\d{1,3})\s*[-–to]+\s*E?(?:P)?\s*\d{1,3}\b[\]\)]?)/i;
-const PART_RE = /\b(part\s*\d+|cd\s*\d+|disc\s*\d+)\b/i;
+const PART_RE = /(?:^|[._\s-])(part[\s._-]*\d+|cd[\s._-]*\d+|disc[\s._-]*\d+)\b/i;
+const SPLIT_EXT_RE = /(?:\.(?:mkv|mp4|avi|mov|zip|rar|7z))?\.(\d{3})$/i;
 const PROMO_PREFIX_RE =
   /^(?:@[A-Za-z0-9_]+(?:\s+(?:4x|team|hub|club|world|movies?|channel|links?|network|official))*\s*[-_|:•]*\s*|(?:https?:\/\/\S+|www\.[A-Za-z0-9.-]+\.[a-z]{2,5})\s*[-_|:•]*\s*)/i;
 const BRACKET_PROMO_RE =
@@ -51,6 +52,7 @@ export function parseFileTitle(
       : qMatch[1].toLowerCase()
     : null;
 
+  const splitMatch = fileName.match(SPLIT_EXT_RE);
   const partMatch = fileName.match(PART_RE);
   const epMatch = fileName.match(
     /(?:\bS(\d{1,2})\s*[\[\(]?\s*E(?:P)?\s*(\d{1,3})(?:\s*[-–to]+\s*E?(?:P)?\s*(\d{1,3}))?[\]\)]?|[\[\(]?\bE(?:P)?\s*(\d{1,3})\s*[-–to]+\s*E?(?:P)?\s*(\d{1,3})\b[\]\)]?)/i
@@ -62,12 +64,15 @@ export function parseFileTitle(
     ? endEp
       ? `S${String(season).padStart(2, '0')} E${String(episode).padStart(2, '0')}-E${String(parseInt(endEp, 10)).padStart(2, '0')}`
       : `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`
-    : partMatch
-      ? partMatch[1].replace(/\s+/g, ' ')
-      : null;
+    : splitMatch
+      ? `Part ${parseInt(splitMatch[1], 10)}`
+      : partMatch
+        ? partMatch[1].replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim()
+        : null;
 
-  // Strip extension, emojis, custom clean words, channel mentions, promo brackets, and normalize dots/underscores
-  let base = fileName.replace(/\.[a-z0-9]{2,5}$/i, '');
+  // Strip split-volume (.mkv.001 / .001), extension, part markers, emojis, custom clean words, and promo clutter
+  let base = fileName.replace(SPLIT_EXT_RE, '').replace(/\.[a-z0-9]{2,5}$/i, '');
+  base = base.replace(PART_RE, ' ');
   base = base.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ');
   for (const raw of extraWords) {
     const w = raw.trim();

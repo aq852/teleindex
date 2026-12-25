@@ -679,7 +679,8 @@ async def handle_request_group_message(
     )
     if not items:
         chat_id = getattr(getattr(message, "chat", None), "id", None)
-        await db.log_missing_request(text, chat_id)
+        req_user_id = getattr(getattr(message, "from_user", None), "id", None)
+        await db.log_missing_request(text, chat_id, user_id=req_user_id)
         sent = await message.reply_text(
             f"❌ **{text}** abhi database me available nahi hai.\n"
             "Admin ko request mil gayi hai — jald hi upload kar diya jayega!"
@@ -748,7 +749,7 @@ async def send_bot_search_results(
                 )
             return
 
-    limit = 5
+    limit = 8
     channels = await db.list_channels()
     hidden_search = [
         ch["chat_id"] for ch in channels if not ch.get("show_in_search", True)
@@ -784,8 +785,16 @@ async def send_bot_search_results(
     kb = []
     for item in items:
         clean_title = clean_release_title(item["file_name"], extra_words=extra_words)
-        qual = f" [{item['quality']}]" if item.get("quality") else ""
-        label = f"{clean_title[:36]}{qual}"
+        qual = f" • {item['quality']}" if item.get("quality") else ""
+        sz_bytes = int(item.get("file_size") or 0)
+        if sz_bytes >= 1024**3:
+            sz_str = f" • {sz_bytes / 1024**3:.1f} GB"
+        elif sz_bytes >= 1024**2:
+            sz_str = f" • {round(sz_bytes / 1024**2)} MB"
+        else:
+            sz_str = ""
+        icon = "🔞" if item.get("category") == "adult" else "🎬"
+        label = f"{icon} {clean_title[:32]}{qual}{sz_str}"
         if item.get("category") == "direct_link" and item.get("direct_links"):
             kb.append([InlineKeyboardButton(label, url=item["direct_links"][0]["url"])])
         else:
@@ -799,7 +808,7 @@ async def send_bot_search_results(
                 InlineKeyboardButton("⬅️ Prev", callback_data=f"spage_{token}_{page - 1}")
             )
         nav_row.append(
-            InlineKeyboardButton(f"{page}/{total_pages}", callback_data="noop")
+            InlineKeyboardButton(f"📄 {page}/{total_pages}", callback_data="noop")
         )
         if page < total_pages:
             nav_row.append(
@@ -809,9 +818,9 @@ async def send_bot_search_results(
 
     if web_url:
         portal_href = f"{web_url.rstrip('/')}/?cat=adult" if adult_only else web_url
-        kb.append([InlineKeyboardButton("View More on Web Portal", url=portal_href)])
+        kb.append([InlineKeyboardButton("🌐 View All on Web Portal", url=portal_href)])
 
-    text = f"Results for **{query}** ({total} found):"
+    text = f"🔎 **Search Results:** `{query}`\n📄 Page **{page}/{total_pages}** • **{total}** matches found"
     markup = InlineKeyboardMarkup(kb)
 
     if edit_message:

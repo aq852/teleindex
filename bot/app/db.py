@@ -1,4 +1,5 @@
 import asyncio
+import difflib
 import re
 import secrets
 import time
@@ -279,6 +280,8 @@ class Database:
                 .limit(limit)
             )
             items = await cursor.to_list(length=limit)
+            if total == 0 and q and len(q.strip()) >= 4 and page == 1:
+                return await self._fuzzy_fallback_search(query, q, limit, sort_spec)
             return items, total
 
         counts = await asyncio.gather(
@@ -312,7 +315,55 @@ class Database:
                 reverse=True,
             )
         skip = max(page - 1, 0) * limit
+        if total == 0 and q and len(q.strip()) >= 4 and page == 1:
+            return await self._fuzzy_fallback_search(query, q, limit, sort_spec)
         return merged[skip : skip + limit], total
+
+    async def _fuzzy_fallback_search(
+        self,
+        base_query: dict[str, Any],
+        q: str,
+        limit: int,
+        sort_spec: list[tuple[str, int]],
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Lightweight fuzzy match fallback when exact regex returns 0 hits."""
+        relaxed = {k: v for k, v in base_query.items() if k != "$and"}
+        per_shard = await asyncio.gather(
+            *[
+                col.find(relaxed, {"_id": 0})
+                .sort(sort_spec)
+                .limit(200)
+                .to_list(length=200)
+                for col in self.file_collections
+            ]
+        )
+        needle = re.sub(r"[^a-z0-9]+", " ", q.lower()).strip()
+        if not needle:
+            return [], 0
+        scored: list[tuple[float, dict[str, Any]]] = []
+        for sub in per_shard:
+            for doc in sub:
+                hay = re.sub(r"[^a-z0-9]+", " ", (doc.get("file_name") or "").lower()).strip()
+                if not hay:
+                    continue
+                if needle in hay:
+                    score = 0.95
+                else:
+                    # Compare against prefix words of matching length and full title
+                    hay_words = hay.split()
+                    n_words = len(needle.split())
+                    best_win = 0.0
+                    for i in range(max(1, len(hay_words) - n_words + 1)):
+                        win = " ".join(hay_words[i : i + n_words])
+                        r = difflib.SequenceMatcher(None, needle, win).ratio()
+                        if r > best_win:
+                            best_win = r
+                    score = max(best_win, difflib.SequenceMatcher(None, needle, hay[: len(needle) + 8]).ratio())
+                if score >= 0.62:
+                    scored.append((score, doc))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        matched = [doc for _, doc in scored[:limit]]
+        return matched, len(scored)
 
     async def get_recent_files_for_digest(
         self,
@@ -1118,24 +1169,29 @@ class Database:
         adult_cnt = await self.adult_bot_verifications.count_documents({"expires_at": {"$gt": now}})
         return {"main": main_cnt, "adult": adult_cnt}
 
-    async def log_missing_request(self, query: str, chat_id: int | None = None) -> None:
+    async def log_missing_request(
+        self, query: str, chat_id: int | None = None, user_id: int | None = None
+    ) -> None:
         cleaned = query.strip()
         if not cleaned:
             return
         q_lower = cleaned.lower()
         now = datetime.now(timezone.utc)
+        update_doc: dict[str, Any] = {
+            "$set": {
+                "query": cleaned,
+                "query_lower": q_lower,
+                "last_requested_at": now,
+                "done": False,
+                "chat_id": chat_id,
+            },
+            "$inc": {"count": 1},
+        }
+        if user_id is not None:
+            update_doc["$addToSet"] = {"requester_ids": int(user_id)}
         await self.pending_requests.update_one(
             {"query_lower": q_lower},
-            {
-                "$set": {
-                    "query": cleaned,
-                    "query_lower": q_lower,
-                    "last_requested_at": now,
-                    "done": False,
-                    "chat_id": chat_id,
-                },
-                "$inc": {"count": 1},
-            },
+            update_doc,
             upsert=True,
         )
 
@@ -1148,12 +1204,16 @@ class Database:
         )
         return docs
 
-    async def mark_missing_request_done(self, query_lower: str, done: bool = True) -> bool:
-        res = await self.pending_requests.update_one(
+    async def mark_missing_request_done(
+        self, query_lower: str, done: bool = True
+    ) -> dict[str, Any] | None:
+        doc = await self.pending_requests.find_one_and_update(
             {"query_lower": query_lower.strip().lower()},
             {"$set": {"done": done}},
+            projection={"_id": 0},
+            return_document=ReturnDocument.AFTER,
         )
-        return res.matched_count > 0
+        return doc
 
     async def delete_missing_request(self, query_lower: str) -> bool:
         res = await self.pending_requests.delete_one({"query_lower": query_lower.strip().lower()})
