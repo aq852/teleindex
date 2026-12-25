@@ -206,7 +206,7 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
               </p>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex flex-wrap shrink-0 items-center gap-1.5">
               <button
                 onClick={async () => {
                   const nextUrl = window.prompt(
@@ -221,9 +221,10 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
                   load();
                 }}
                 title="Edit Poster URL"
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-sky-400"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-sky-500 hover:text-sky-400"
               >
-                <ImageIcon className="h-4 w-4" />
+                <ImageIcon className="h-3.5 w-3.5" />
+                Poster
               </button>
               <button
                 onClick={() =>
@@ -232,38 +233,46 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
                   }).then(load)
                 }
                 title={f.category === 'adult' ? 'Remove 18+ tag' : 'Mark 18+'}
-                className={`rounded-lg p-2 hover:bg-slate-800 ${
-                  f.category === 'adult' ? 'text-rose-400' : 'text-slate-400 hover:text-rose-400'
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium ${
+                  f.category === 'adult'
+                    ? 'border-rose-500/40 bg-rose-500/15 text-rose-400'
+                    : 'border-slate-700 text-slate-300 hover:border-rose-500 hover:text-rose-400'
                 }`}
               >
-                <ShieldAlert className="h-4 w-4" />
+                <ShieldAlert className="h-3.5 w-3.5" />
+                18+
               </button>
               <button
                 onClick={() =>
                   adminUpdateFile(adminKey, f.short_id, { pinned: !f.pinned }).then(load)
                 }
                 title={f.pinned ? 'Unpin from Top' : 'Pin to Top'}
-                className={`rounded-lg p-2 hover:bg-slate-800 ${
-                  f.pinned ? 'text-amber-400' : 'text-slate-400 hover:text-amber-400'
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium ${
+                  f.pinned
+                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-400'
+                    : 'border-slate-700 text-slate-300 hover:border-amber-500 hover:text-amber-400'
                 }`}
               >
-                <Pin className="h-4 w-4" />
+                <Pin className="h-3.5 w-3.5" />
+                {f.pinned ? 'Pinned' : 'Pin'}
               </button>
               <button
                 onClick={() =>
                   adminUpdateFile(adminKey, f.short_id, { hidden: !f.hidden }).then(load)
                 }
                 title={f.hidden ? 'Unhide' : 'Hide'}
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-sky-400"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-sky-500 hover:text-sky-400"
               >
-                {f.hidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                {f.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                {f.hidden ? 'Show' : 'Hide'}
               </button>
               <button
                 onClick={() => adminDeleteFile(adminKey, f.short_id).then(load)}
                 title="Delete"
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-rose-400"
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 px-2 py-1 text-[11px] font-medium text-rose-400 hover:bg-rose-500/15"
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-3.5 w-3.5" />
+                Del
               </button>
             </div>
           </div>

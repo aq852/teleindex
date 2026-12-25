@@ -97,6 +97,14 @@ async def check_force_join(
             elif status_val == "restricted" and not getattr(member, "is_member", True):
                 missing.append(ch)
         except Exception as exc:
+            err_up = str(exc).upper()
+            if any(k in err_up for k in ("CHAT_ADMIN_REQUIRED", "CHANNEL_PRIVATE", "PEER_ID_INVALID")):
+                logger.warning(
+                    "Bot lacks admin/access in FSub chat %s (%s) — skipping check",
+                    ch["chat_id"],
+                    exc,
+                )
+                continue
             if "notparticipant" not in type(exc).__name__.lower():
                 logger.warning("Force-join check failed for chat %s: %s", ch["chat_id"], exc)
             missing.append(ch)
