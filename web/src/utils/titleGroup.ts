@@ -27,7 +27,7 @@ export interface GroupedFileItem {
 }
 
 const QUALITY_RE = /\b(2160p|4k|1080p|720p|540p|480p|360p)\b/i;
-const SEASON_EP_RE = /\bS(\d{1,2})\s*E(\d{1,3})\b/i;
+const SEASON_EP_RE = /\bS(\d{1,2})(?:\s*[\[\(]?\s*E(\d{1,3})(?:\s*[-–to]+\s*E?\d{1,3})?[\]\)]?|\s+Complete\b)/i;
 const PART_RE = /\b(part\s*\d+|cd\s*\d+|disc\s*\d+)\b/i;
 const PROMO_PREFIX_RE =
   /^(?:@[A-Za-z0-9_]+(?:\s+(?:4x|team|hub|club|world|movies?|channel|links?|network|official))*\s*[-_|:•]*\s*|(?:https?:\/\/\S+|www\.[A-Za-z0-9.-]+\.[a-z]{2,5})\s*[-_|:•]*\s*)/i;
@@ -51,11 +51,13 @@ export function parseFileTitle(
     : null;
 
   const partMatch = fileName.match(PART_RE);
-  const epMatch = fileName.match(/\bS(\d{1,2})\s*E(\d{1,3})\b/i);
+  const epMatch = fileName.match(/\bS(\d{1,2})\s*[\[\(]?\s*E(\d{1,3})(?:\s*[-–to]+\s*E?(\d{1,3}))?[\]\)]?/i);
   const season = epMatch ? parseInt(epMatch[1], 10) : null;
   const episode = epMatch ? parseInt(epMatch[2], 10) : null;
   const tag = epMatch
-    ? `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`
+    ? epMatch[3]
+      ? `S${String(season).padStart(2, '0')} E${String(episode).padStart(2, '0')}-E${String(parseInt(epMatch[3], 10)).padStart(2, '0')}`
+      : `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`
     : partMatch
       ? partMatch[1].replace(/\s+/g, ' ')
       : null;
