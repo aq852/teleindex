@@ -504,11 +504,15 @@ class Database:
         return await self.channels.find_one({"chat_id": chat_id}, {"_id": 0})
 
     async def get_trending_files(
-        self, limit: int = 12, exclude_chat_ids: list[int] | None = None
+        self,
+        limit: int = 12,
+        exclude_chat_ids: list[int] | None = None,
+        exclude_categories: list[str] | None = None,
     ) -> list[dict[str, Any]]:
+        excluded_cats = list({"adult", *(exclude_categories or [])})
         query: dict[str, Any] = {
             "hidden": {"$ne": True},
-            "category": {"$ne": "adult"},
+            "category": {"$nin": excluded_cats},
             "clicks": {"$gt": 0},
         }
         if exclude_chat_ids:
@@ -989,11 +993,15 @@ class Database:
         return doc is not None
 
     async def get_pinned_files(
-        self, limit: int = 12, exclude_chat_ids: list[int] | None = None
+        self,
+        limit: int = 12,
+        exclude_chat_ids: list[int] | None = None,
+        exclude_categories: list[str] | None = None,
     ) -> list[dict[str, Any]]:
+        excluded_cats = list({"adult", *(exclude_categories or [])})
         query: dict[str, Any] = {
             "hidden": {"$ne": True},
-            "category": {"$ne": "adult"},
+            "category": {"$nin": excluded_cats},
             "pinned": True,
         }
         if exclude_chat_ids:

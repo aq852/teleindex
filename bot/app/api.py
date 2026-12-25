@@ -252,11 +252,16 @@ def create_api_app(
         hidden_home = [
             ch["chat_id"] for ch in channels if not ch.get("show_on_homepage", True)
         ]
+        hidden_cats = gs.get("hidden_categories") or None
         pinned = await db.get_pinned_files(
-            limit=limit, exclude_chat_ids=hidden_home or None
+            limit=limit,
+            exclude_chat_ids=hidden_home or None,
+            exclude_categories=hidden_cats,
         )
         items = await db.get_trending_files(
-            limit=limit, exclude_chat_ids=hidden_home or None
+            limit=limit,
+            exclude_chat_ids=hidden_home or None,
+            exclude_categories=hidden_cats,
         )
         seen_ids: set[str] = set()
         combined: list[dict[str, Any]] = []
@@ -294,10 +299,6 @@ def create_api_app(
         prem = bool(gs.get("premium_channel_enabled", False))
         if prem and user_id is not None and await db.is_premium_user(user_id):
             prem = False
-        cache_key = f"trending:{limit}:{int(prem)}"
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return cached
         channels = await db.list_channels()
         ch_map = {ch["chat_id"]: ch for ch in channels}
         is_homepage = not (q and q.strip()) and (not category or category == "all")
@@ -510,11 +511,13 @@ def create_api_app(
         updated = await db.update_channel(chat_id, payload.model_dump())
         if not updated:
             raise HTTPException(status_code=404, detail="Channel not found")
+        _cache_clear()
         return updated
 
     @app.delete("/api/admin/channels/{chat_id}", dependencies=[Depends(require_admin)])
     async def admin_delete_channel(chat_id: int) -> dict[str, bool]:
         deleted = await db.delete_channel(chat_id)
+        _cache_clear()
         return {"deleted": deleted}
 
     @app.post("/api/admin/backfill", dependencies=[Depends(require_admin)])
