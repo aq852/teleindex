@@ -207,6 +207,15 @@ async def check_user_access(
     return True
 
 
+def _clean_delivery_caption(raw_caption: str | None) -> str:
+    """Strip external @mentions, t.me/links, and promo URLs from file captions on delivery."""
+    if not raw_caption:
+        return ""
+    cleaned = re.sub(r"https?://\S+|t\.me/\S+|@[A-Za-z0-9_]{2,}", "", raw_caption, flags=re.I)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
+
+
 async def handle_file_delivery(
     client: Any,
     db: Database,
@@ -274,19 +283,29 @@ async def handle_file_delivery(
         ch_protect = True
     should_protect = bool(ch_protect and not is_premium)
 
-    caption = None
+    web_url = (settings.get("web_url") or "").strip().rstrip("/")
+    req_url = (settings.get("request_group_url") or "").strip()
+    footer_parts: list[str] = []
+    if web_url:
+        footer_parts.append(f"🌐 [Browse Portal]({web_url})")
+    if req_url:
+        footer_parts.append(f"📢 [Join / Request]({req_url})")
+    footer = " • ".join(footer_parts)
+
+    base_caption = _clean_delivery_caption(file_doc.get("caption"))
+    parts_cap: list[str] = []
+    if base_caption:
+        parts_cap.append(base_caption)
+    if footer:
+        parts_cap.append(footer)
     if delete_after > 0:
         mins = max(1, round(delete_after / 60)) if delete_after >= 60 else delete_after
         unit = "min(s)" if delete_after >= 60 else "sec(s)"
-        notice = f"Note: This message will auto-delete in {mins} {unit}."
-        base_caption = (file_doc.get("caption") or "").strip()
-        if base_caption:
-            max_base = 1024 - len(notice) - 2
-            if len(base_caption) > max_base:
-                base_caption = base_caption[: max(0, max_base - 3)] + "..."
-            caption = f"{base_caption}\n\n{notice}"
-        else:
-            caption = notice
+        parts_cap.append(f"Note: This message will auto-delete in {mins} {unit}.")
+
+    caption = "\n\n".join(parts_cap) if parts_cap else None
+    if caption and len(caption) > 1024:
+        caption = caption[:1021] + "..."
 
     try:
         copy_kwargs: dict[str, Any] = {
@@ -720,7 +739,8 @@ async def send_bot_search_results(
         kb.append(nav_row)
 
     if web_url:
-        kb.append([InlineKeyboardButton("View More on Web Portal", url=web_url)])
+        portal_href = f"{web_url.rstrip('/')}/?cat=adult" if adult_only else web_url
+        kb.append([InlineKeyboardButton("View More on Web Portal", url=portal_href)])
 
     text = f"Results for **{query}** ({total} found):"
     markup = InlineKeyboardMarkup(kb)
@@ -737,7 +757,12 @@ async def send_bot_search_results(
 
 
 async def send_welcome_with_fsub(
-    client: Any, db: Database, settings: Settings, user_id: int, reply_target: int
+    client: Any,
+    db: Database,
+    settings: Settings,
+    user_id: int,
+    reply_target: int,
+    is_adult_bot: bool = False,
 ) -> None:
     """Enforce Force Join on /start, then show welcome message with portal & request buttons."""
     missing = await check_force_join(client, db, user_id)
@@ -764,10 +789,11 @@ async def send_welcome_with_fsub(
     welcome_text = raw_welcome.replace("{site_title}", site_title)
 
     kb = []
-    web_url = (gs.get("web_url") or settings.WEB_URL or "").strip()
+    web_url = (gs.get("web_url") or settings.WEB_URL or "").strip().rstrip("/")
     req_url = (gs.get("request_group_url") or "https://t.me/aksearch").strip()
     if web_url:
-        kb.append([InlineKeyboardButton("🌐 Browse Web Portal", url=web_url)])
+        portal_href = f"{web_url}/?cat=adult" if is_adult_bot else web_url
+        kb.append([InlineKeyboardButton("🌐 Browse Web Portal", url=portal_href)])
     if req_url:
         kb.append([InlineKeyboardButton("📩 Request Movie / File", url=req_url)])
 
@@ -896,7 +922,12 @@ def register_handlers(
             return
 
         await send_welcome_with_fsub(
-            client, db, settings, message.from_user.id, message.chat.id
+            client,
+            db,
+            settings,
+            message.from_user.id,
+            message.chat.id,
+            is_adult_bot=is_adult_bot,
         )
 
     @app.on_message(filters.command("search") & filters.private)
@@ -941,6 +972,7 @@ def register_handlers(
             page=page,
             query_token=token,
             edit_message=callback_query.message,
+            adult_only=is_adult_bot,
         )
 
     @app.on_callback_query(filters.regex(r"^noop$"))
@@ -956,6 +988,7 @@ def register_handlers(
             settings,
             callback_query.from_user.id,
             callback_query.message.chat.id,
+            is_adult_bot=is_adult_bot,
         )
 
     @app.on_callback_query(filters.regex(r"^season_more_(.+)_(\d+)_(\d+)$"))
