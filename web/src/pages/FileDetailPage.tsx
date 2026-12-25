@@ -187,15 +187,17 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
     }
     if (group.isSeries) {
       return [...list].sort((a, b) => {
-        const pa = parseFileTitle(a.file_name, a.caption);
-        const pb = parseFileTitle(b.file_name, b.caption);
+        const pa = parseFileTitle(a.file_name, a.caption, extraWords);
+        const pb = parseFileTitle(b.file_name, b.caption, extraWords);
         const sa = pa.season ?? 999;
         const sb = pb.season ?? 999;
         if (sa !== sb) return sa - sb;
-        return (pa.episode ?? 9999) - (pb.episode ?? 9999);
+        const epDiff = (pa.episode ?? 9999) - (pb.episode ?? 9999);
+        if (epDiff !== 0) return epDiff;
+        return (a.file_size || 0) - (b.file_size || 0);
       });
     }
-    return list;
+    return [...list].sort((a, b) => (a.file_size || 0) - (b.file_size || 0));
   }, [group, qualityTab, seasonTab]);
 
   const episodeGroups = useMemo(() => {
