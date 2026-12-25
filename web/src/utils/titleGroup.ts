@@ -28,7 +28,7 @@ export interface GroupedFileItem {
 
 const QUALITY_RE = /\b(2160p|4k|1080p|720p|540p|480p|360p)\b/i;
 const SEASON_EP_RE =
-  /(?:^|[\s._\-\[\(])(?:S\d{1,2}(?:[\s._\-\[\(]|$)|E(?:P)?\s*[\[\(]?\s*\d{1,3}(?:\s*[-–to]+\s*E?(?:P)?\s*\d{1,3})?[\]\)]?)/i;
+  /(?:^|[\s._\-\[\(])(?:S\d{1,2}(?:[\s._\-\[\(]|$)|Season[\s._-]*\d{1,2}\b|E(?:P|pisodes?)?\s*[\[\(]?\s*\d{1,3}(?:\s*[-–to]+\s*E?(?:P)?\s*\d{1,3})?[\]\)]?)/i;
 const PART_RE = /(?:^|[._\s-])(part[\s._-]*\d+|cd[\s._-]*\d+|disc[\s._-]*\d+)\b/i;
 const SPLIT_EXT_RE = /(?:\.(?:mkv|mp4|avi|mov|zip|rar|7z))?\.(\d{3})$/i;
 const PROMO_PREFIX_RE =
@@ -37,7 +37,7 @@ const BRACKET_PROMO_RE =
   /(?:\[[^\]]*(?:@|t\.me|http|join|team|hub|world|club|movies?)[^\]]*\]|\([^)]*(?:@|t\.me|http|join)[^)]*\)|【[^】]*】)/gi;
 const MENTION_RE = /@[A-Za-z0-9_]{2,}/g;
 const CUT_TOKENS_RE =
-  /\b(2160p|4k|1080p|720p|540p|480p|360p|web-?dl|webrip|bluray|bdrip|hdrip|dvdrip|hdtv|amzn|nf|jhs|ds4k|hevc|x265|x264|h\.?265|h\.?264|av1|10bit|8bit|ddp?5\.?1|ddp?2\.?0|aac\d*\.?\d*|esub|multi|dual|hindi|english|tamil|telugu|malayalam|kannada)\b/i;
+  /\b(2160p|4k|1080p|720p|540p|480p|360p|web-?dl|webrip|bluray|bdrip|hdrip|dvdrip|hdtv|amzn|nf|jhs|ds4k|hevc|x265|x264|h\.?265|h\.?264|av1|10bit|8bit|ddp?5\.?1|ddp?2\.?0|aac\d*\.?\d*|esub|multi|dual|hindi|english|tamil|telugu|malayalam|kannada|combined|complete)\b/i;
 
 export function parseFileTitle(
   fileName: string,
@@ -112,7 +112,7 @@ export function parseFileTitle(
 
   const groupKey = base
     .toLowerCase()
-    .replace(/\b(uncut|remastered|extended|proper|repack|hq|org|camrip|hdcam|predvd|dvdscr|hdts|telesync)\b/g, ' ')
+    .replace(/\b(uncut|remastered|extended|proper|repack|hq|org|camrip|hdcam|predvd|dvdscr|hdts|telesync|combined|complete|season\s*\d+|episodes?)\b/g, ' ')
     .replace(/\b(19|20)\d{2}\b/g, ' ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
