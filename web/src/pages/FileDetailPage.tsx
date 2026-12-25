@@ -102,6 +102,21 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
           const matched = grouped.find((g) =>
             g.variants.some((v) => v.short_id === shortId)
           );
+          if (matched) {
+            const existingIds = new Set(matched.variants.map((v) => v.short_id));
+            const titleNeedle = parsed.cleanTitle.toLowerCase().trim();
+            const extraDirectLinks = res.items.filter((v) => {
+              if (existingIds.has(v.short_id) || v.category !== 'direct_link') return false;
+              const vParsed = parseFileTitle(v.file_name, v.caption, extraWords);
+              return (
+                vParsed.groupKey === matched.groupKey ||
+                (titleNeedle.length >= 4 && vParsed.cleanTitle.toLowerCase().includes(titleNeedle))
+              );
+            });
+            if (extraDirectLinks.length > 0) {
+              matched.variants = [...matched.variants, ...extraDirectLinks];
+            }
+          }
           if (
             active &&
             matched &&
@@ -670,10 +685,12 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                           href={v.bot_link}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
+                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-400/30 bg-gradient-to-r from-rose-600 to-pink-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-rose-950/30 transition hover:from-rose-500 hover:to-pink-500 hover:shadow-lg hover:shadow-rose-900/40"
                         >
-                          <Send className="h-3.5 w-3.5" />
-                          Get via Bot
+                          <span className="flex h-5 w-5 items-center justify-center rounded-md bg-white/15">
+                            <Send className="h-3 w-3" />
+                          </span>
+                          <span>Get via Bot</span>
                         </a>
                       )}
                       {renderChannelButton(v)}
