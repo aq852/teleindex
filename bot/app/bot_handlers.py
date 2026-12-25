@@ -135,6 +135,47 @@ async def sync_bot_commands(client: Any, admin_ids: set[int] | None = None) -> N
             logger.debug("Could not set admin commands for %s: %s", uid, exc)
 
 
+async def check_adult_bot_verification(
+    client: Any,
+    db: Database,
+    user_id: int,
+    reply_target: int,
+    admin_ids: set[int] | None = None,
+) -> bool:
+    """Require one-time shortener verification on the 18+ bot before delivery or search."""
+    if admin_ids and user_id in admin_ids:
+        return True
+    if await db.is_premium_user(user_id):
+        return True
+    if await db.is_adult_bot_verified(user_id):
+        return True
+
+    gs = await db.get_global_settings()
+    hours = int(gs.get("adult_unlock_hours", 12))
+    me = await client.get_me()
+    bot_user = (getattr(me, "username", None) or "").lstrip("@")
+    if not bot_user:
+        return True
+    token = await db.create_season_token(user_id, "adult_bot", 0, ttl_minutes=15)
+    target_url = f"https://t.me/{bot_user}?start=averify_{token}"
+    verify_url = target_url
+    if gs.get("shortener_url") and gs.get("shortener_api_key"):
+        short = await _shorten_url(gs["shortener_url"], gs["shortener_api_key"], target_url)
+        if short:
+            verify_url = short
+
+    kb = [[InlineKeyboardButton(f"🔓 Verify Now ({hours}h Unlock)", url=verify_url)]]
+    prem_url = (gs.get("premium_url") or "").strip()
+    if prem_url:
+        kb.append([InlineKeyboardButton("👑 Get VIP (No Verification)", url=prem_url)])
+    await client.send_message(
+        reply_target,
+        f"🔞 **Verification Required**\n\nVerify once to unlock 18+ bot files & search for **{hours} hours**, or upgrade to **VIP** for instant access!",
+        reply_markup=InlineKeyboardMarkup(kb),
+    )
+    return False
+
+
 async def check_user_access(
     client: Any,
     db: Database,
@@ -592,6 +633,7 @@ async def send_bot_search_results(
     page: int = 1,
     query_token: str | None = None,
     edit_message: Any = None,
+    adult_only: bool = False,
 ) -> None:
     """Search files, render clean titles with pagination, and schedule auto-clean."""
     gs = await db.get_global_settings()
@@ -612,7 +654,11 @@ async def send_bot_search_results(
         ch["chat_id"] for ch in channels if not ch.get("show_in_search", True)
     ]
     items, total = await db.list_files(
-        page=page, limit=limit, q=query, exclude_chat_ids=hidden_search or None
+        page=page,
+        limit=limit,
+        q=query,
+        category="adult" if adult_only else None,
+        exclude_chat_ids=None if adult_only else (hidden_search or None),
     )
     web_url = (gs.get("web_url") or settings.WEB_URL or "").strip()
     req_url = (gs.get("request_group_url") or "https://t.me/aksearch").strip()
@@ -721,7 +767,11 @@ async def send_welcome_with_fsub(
 
 
 def register_handlers(
-    app: Any, db: Database, settings: Settings, backfill_manager: Any
+    app: Any,
+    db: Database,
+    settings: Settings,
+    backfill_manager: Any,
+    is_adult_bot: bool = False,
 ) -> None:
     """Attach Hydrogram bot handlers for indexing, /start delivery, and /index."""
 
@@ -737,10 +787,20 @@ def register_handlers(
                 message.from_user.first_name,
                 message.from_user.username,
             )
+            if not await check_user_access(
+                client, db, message.from_user.id, message.chat.id, settings.admin_id_set
+            ):
+                return
+            if is_adult_bot and not await check_adult_bot_verification(
+                client, db, message.from_user.id, message.chat.id, settings.admin_id_set
+            ):
+                return
         query = (message.text or "").strip()
         if len(query) < 2 or len(query) > 80:
             return
-        await send_bot_search_results(client, db, settings, message.chat.id, query)
+        await send_bot_search_results(
+            client, db, settings, message.chat.id, query, adult_only=is_adult_bot
+        )
 
     @app.on_message(filters.group & filters.text)
     async def on_group_request(client: Any, message: Any) -> None:
@@ -759,6 +819,21 @@ def register_handlers(
             ):
                 return
         parts = (message.text or "").split(maxsplit=1)
+        if len(parts) == 2 and parts[1].startswith("averify_"):
+            token = parts[1][8:].strip()
+            tok = await db.consume_season_token(token, message.from_user.id)
+            if not tok:
+                await message.reply_text(
+                    "Verification link expired or already used. Please try again."
+                )
+                return
+            gs = await db.get_global_settings()
+            hours = int(gs.get("adult_unlock_hours", 12))
+            await db.set_adult_bot_verified(message.from_user.id, hours=hours)
+            await message.reply_text(
+                f"✅ **Verified for {hours} hours!**\n\nYou can now search and receive 18+ files here."
+            )
+            return
         if len(parts) == 2 and parts[1].startswith("sverify_"):
             token = parts[1][8:].strip()
             tok = await db.consume_season_token(token, message.from_user.id)
@@ -793,6 +868,10 @@ def register_handlers(
                 )
                 return
         if len(parts) == 2 and parts[1].startswith("file_"):
+            if is_adult_bot and not await check_adult_bot_verification(
+                client, db, message.from_user.id, message.chat.id, settings.admin_id_set
+            ):
+                return
             short_id = parts[1][5:].strip()
             await handle_file_delivery(
                 client,
@@ -820,12 +899,16 @@ def register_handlers(
                 client, db, message.from_user.id, message.chat.id, settings.admin_id_set
             ):
                 return
+        if is_adult_bot and message.from_user and not await check_adult_bot_verification(
+            client, db, message.from_user.id, message.chat.id, settings.admin_id_set
+        ):
+            return
         parts = (message.text or "").split(maxsplit=1)
         if len(parts) < 2 or not parts[1].strip():
             await message.reply_text("Usage: `/search <movie or file name>` (or just type the name directly!)")
             return
         await send_bot_search_results(
-            client, db, settings, message.chat.id, parts[1].strip()
+            client, db, settings, message.chat.id, parts[1].strip(), adult_only=is_adult_bot
         )
 
     @app.on_callback_query(filters.regex(r"^spage_([A-Za-z0-9]+)_(\d+)$"))
@@ -900,6 +983,14 @@ def register_handlers(
     async def on_verify(client: Any, callback_query: Any) -> None:
         short_id = callback_query.matches[0].group(1)
         await callback_query.answer()
+        if is_adult_bot and not await check_adult_bot_verification(
+            client,
+            db,
+            callback_query.from_user.id,
+            callback_query.message.chat.id,
+            settings.admin_id_set,
+        ):
+            return
         await handle_file_delivery(
             client,
             db,

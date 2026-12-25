@@ -44,6 +44,7 @@ class Database:
         self.redeem_codes = db["redeem_codes"]
         self.banned_users = db["banned_users"]
         self.adult_tokens = db["adult_tokens"]
+        self.adult_bot_verifications = db["adult_bot_verifications"]
 
     async def ensure_indexes(self) -> None:
         for col in self.file_collections:
@@ -63,6 +64,7 @@ class Database:
         await self.redeem_codes.create_index("code", unique=True)
         await self.banned_users.create_index("user_id", unique=True)
         await self.adult_tokens.create_index("token", unique=True)
+        await self.adult_bot_verifications.create_index("user_id", unique=True)
 
     async def _get_shard_used_bytes(self, idx: int) -> int:
         now_ts = time.monotonic()
@@ -859,6 +861,28 @@ class Database:
         doc = await self.banned_users.find_one({"user_id": user_id}, {"_id": 1})
         return doc is not None
 
+    async def is_adult_bot_verified(self, user_id: int) -> bool:
+        doc = await self.adult_bot_verifications.find_one({"user_id": user_id}, {"_id": 0})
+        if not doc:
+            return False
+        exp = doc.get("expires_at")
+        if exp:
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            if exp > datetime.now(timezone.utc):
+                return True
+        await self.adult_bot_verifications.delete_one({"user_id": user_id})
+        return False
+
+    async def set_adult_bot_verified(self, user_id: int, hours: int = 12) -> datetime:
+        exp = datetime.now(timezone.utc) + timedelta(hours=max(1, hours))
+        await self.adult_bot_verifications.update_one(
+            {"user_id": user_id},
+            {"$set": {"user_id": user_id, "expires_at": exp}},
+            upsert=True,
+        )
+        return exp
+
     async def list_banned_users(self, limit: int = 100) -> list[dict[str, Any]]:
         docs = (
             await self.banned_users.find({})
@@ -896,6 +920,28 @@ class Database:
             return_document=ReturnDocument.AFTER,
         )
         return doc is not None
+
+    async def is_adult_bot_verified(self, user_id: int) -> bool:
+        doc = await self.adult_bot_verifications.find_one({"user_id": user_id}, {"_id": 0})
+        if not doc:
+            return False
+        exp = doc.get("expires_at")
+        if exp:
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            if exp > datetime.now(timezone.utc):
+                return True
+        await self.adult_bot_verifications.delete_one({"user_id": user_id})
+        return False
+
+    async def set_adult_bot_verified(self, user_id: int, hours: int = 12) -> datetime:
+        exp = datetime.now(timezone.utc) + timedelta(hours=max(1, hours))
+        await self.adult_bot_verifications.update_one(
+            {"user_id": user_id},
+            {"$set": {"user_id": user_id, "expires_at": exp}},
+            upsert=True,
+        )
+        return exp
 
     async def get_pinned_files(
         self, limit: int = 12, exclude_chat_ids: list[int] | None = None

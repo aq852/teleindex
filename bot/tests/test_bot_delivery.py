@@ -587,3 +587,35 @@ async def test_sync_bot_commands_sets_user_and_admin_menus():
     assert calls[0][1] is None
     assert "broadcast" in calls[1][0] and "gencode" in calls[1][0]
     assert calls[1][1] is not None
+
+
+@pytest.mark.asyncio
+async def test_adult_bot_verification_gate_and_unlock():
+    from app.bot_handlers import check_adult_bot_verification
+
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_adult_bot_verify"])
+    await db.ensure_indexes()
+
+    class BotFakeClient(FakeClient):
+        async def get_me(self):
+            return SimpleNamespace(username="AdultVaultBot")
+
+    tg = BotFakeClient()
+    # Unverified free user -> blocked & sent verification prompt
+    ok = await check_adult_bot_verification(tg, db, user_id=501, reply_target=501)
+    assert ok is False
+    verify_url = tg.sent_messages[0][2].inline_keyboard[0][0].url
+    assert "averify_" in verify_url
+
+    token = verify_url.split("averify_", 1)[1]
+    tok = await db.consume_season_token(token, user_id=501)
+    assert tok is not None
+    await db.set_adult_bot_verified(501, hours=12)
+
+    # Now verified -> allowed
+    assert await check_adult_bot_verification(tg, db, user_id=501, reply_target=501) is True
+
+    # VIP user -> allowed without verification
+    await db.add_premium_user(502, days=30)
+    assert await check_adult_bot_verification(tg, db, user_id=502, reply_target=502) is True

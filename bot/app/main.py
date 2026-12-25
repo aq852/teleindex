@@ -71,7 +71,9 @@ async def run() -> None:
                 bot_token=settings.ADULT_BOT_TOKEN.strip(),
                 in_memory=True,
             )
-            register_handlers(adult_tg_client, db, settings, backfill_manager)
+            register_handlers(
+                adult_tg_client, db, settings, backfill_manager, is_adult_bot=True
+            )
             await adult_tg_client.start()
             adult_me = await adult_tg_client.get_me()
             adult_bot_username = adult_me.username or ""
