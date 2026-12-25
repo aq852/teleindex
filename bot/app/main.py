@@ -79,8 +79,12 @@ async def run() -> None:
             adult_bot_username = adult_me.username or ""
             logger.info("Adult Telegram bot started as @%s", adult_bot_username)
             await sync_bot_commands(adult_tg_client, settings.admin_id_set)
-            adult_delete_task = asyncio.create_task(auto_delete_loop(adult_tg_client, db))
-        delete_task = asyncio.create_task(auto_delete_loop(tg_client, db))
+            adult_delete_task = asyncio.create_task(
+                auto_delete_loop(adult_tg_client, db, bot_kind="adult")
+            )
+        delete_task = asyncio.create_task(
+            auto_delete_loop(tg_client, db, bot_kind="main")
+        )
         digest_task = asyncio.create_task(daily_digest_loop(tg_client, db, settings))
     else:
         logger.warning(

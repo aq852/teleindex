@@ -223,6 +223,7 @@ async def handle_file_delivery(
     reply_target: int,
     short_id: str,
     admin_ids: set[int] | None = None,
+    is_adult_bot: bool = False,
 ) -> None:
     """Verify Force Join, copy file to user DM, and schedule auto-delete."""
     if not await check_user_access(client, db, user_id, reply_target, admin_ids):
@@ -354,7 +355,9 @@ async def handle_file_delivery(
 
     if delete_after > 0 and sent is not None:
         delete_at = datetime.now(timezone.utc) + timedelta(seconds=delete_after)
-        await db.add_pending_delete(user_id, sent.id, delete_at)
+        await db.add_pending_delete(
+            user_id, sent.id, delete_at, bot_kind="adult" if is_adult_bot else "main"
+        )
 
 
 async def run_broadcast(
@@ -564,7 +567,9 @@ async def handle_season_delivery(
             await db.increment_clicks(ep_doc["short_id"])
             if delete_after > 0 and sent is not None:
                 delete_at = datetime.now(timezone.utc) + timedelta(seconds=delete_after)
-                await db.add_pending_delete(user_id, sent.id, delete_at)
+                await db.add_pending_delete(
+            user_id, sent.id, delete_at, bot_kind="adult" if is_adult_bot else "main"
+        )
         except Exception as exc:
             logger.warning("Season ep delivery failed (%s): %s", ep_doc.get("short_id"), exc)
             err_upper = str(exc).upper()
@@ -773,7 +778,9 @@ async def send_bot_search_results(
     auto_del = int(gs.get("request_group_auto_delete_seconds", 300))
     if auto_del > 0 and sent is not None:
         delete_at = datetime.now(timezone.utc) + timedelta(seconds=auto_del)
-        await db.add_pending_delete(chat_id, sent.id, delete_at)
+        await db.add_pending_delete(
+            chat_id, sent.id, delete_at, bot_kind="adult" if adult_only else "main"
+        )
 
 
 async def send_welcome_with_fsub(
@@ -938,6 +945,7 @@ def register_handlers(
                 message.chat.id,
                 short_id,
                 admin_ids=settings.admin_id_set,
+                is_adult_bot=is_adult_bot,
             )
             return
 
@@ -1063,6 +1071,7 @@ def register_handlers(
             callback_query.message.chat.id,
             short_id,
             admin_ids=settings.admin_id_set,
+            is_adult_bot=is_adult_bot,
         )
 
     @app.on_message(filters.command("myplan") & filters.private)

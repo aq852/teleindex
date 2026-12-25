@@ -1008,16 +1008,30 @@ class Database:
         )
 
     async def add_pending_delete(
-        self, chat_id: int, message_id: int, delete_at: datetime
+        self,
+        chat_id: int,
+        message_id: int,
+        delete_at: datetime,
+        bot_kind: str = "main",
     ) -> None:
         await self.pending_deletes.insert_one(
-            {"chat_id": chat_id, "message_id": message_id, "delete_at": delete_at}
+            {
+                "chat_id": chat_id,
+                "message_id": message_id,
+                "delete_at": delete_at,
+                "bot_kind": bot_kind,
+            }
         )
 
-    async def pop_due_deletes(self, now: datetime) -> list[dict[str, Any]]:
-        return await self.pending_deletes.find(
-            {"delete_at": {"$lte": now}}
-        ).to_list(length=200)
+    async def pop_due_deletes(
+        self, now: datetime, bot_kind: str | None = None
+    ) -> list[dict[str, Any]]:
+        query: dict[str, Any] = {"delete_at": {"$lte": now}}
+        if bot_kind == "adult":
+            query["bot_kind"] = "adult"
+        elif bot_kind == "main":
+            query["bot_kind"] = {"$ne": "adult"}
+        return await self.pending_deletes.find(query).to_list(length=200)
 
     async def remove_pending_delete(self, doc_id: Any) -> None:
         await self.pending_deletes.delete_one({"_id": doc_id})
