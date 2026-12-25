@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     )
 
     BOT_TOKEN: str = ""
+    ADULT_BOT_TOKEN: str = ""
     API_ID: int = 0
     API_HASH: str = ""
     MONGO_URI: str = "mongodb://localhost:27017"

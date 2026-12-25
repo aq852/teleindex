@@ -64,6 +64,7 @@ def _enrich_file(
     bot_username: str,
     premium_channel_enabled: bool = False,
     show_channel_link: bool = True,
+    adult_bot_username: str = "",
 ) -> dict[str, Any]:
     out = {
         k: v
@@ -72,11 +73,15 @@ def _enrich_file(
     }
     if not out.get("poster_url") and doc.get("thumb_file_id"):
         out["poster_url"] = f"/api/thumb/{doc['short_id']}"
-    bot_user = bot_username.lstrip("@")
+    active_bot = (
+        adult_bot_username.lstrip("@")
+        if (doc.get("category") == "adult" and adult_bot_username.strip())
+        else bot_username.lstrip("@")
+    )
     is_direct_link = doc.get("category") == "direct_link"
     out["bot_link"] = (
-        f"https://t.me/{bot_user}?start=file_{doc['short_id']}"
-        if (bot_user and not is_direct_link)
+        f"https://t.me/{active_bot}?start=file_{doc['short_id']}"
+        if (active_bot and not is_direct_link)
         else ""
     )
     out["show_channel_link"] = show_channel_link
@@ -95,8 +100,10 @@ def create_api_app(
     settings: Settings,
     backfill_manager: Any,
     bot_username: str = "",
+    adult_bot_username: str = "",
     static_dir: Path | None = None,
     tg_client: Any = None,
+    adult_tg_client: Any = None,
 ) -> FastAPI:
     """Create FastAPI app with public portal APIs, admin APIs, and optional SPA serving."""
     app = FastAPI(title="TeleIndex API", version="1.0.0")
@@ -266,6 +273,7 @@ def create_api_app(
                     bot_username,
                     prem,
                     bool(ch_map.get(item["chat_id"], {}).get("show_channel_link", True)),
+                    adult_bot_username=adult_bot_username,
                 )
                 for item in combined
             ],
@@ -317,6 +325,7 @@ def create_api_app(
                     bot_username,
                     prem,
                     bool(ch_map.get(item["chat_id"], {}).get("show_channel_link", True)),
+                    adult_bot_username=adult_bot_username,
                 )
                 for item in items
             ],
@@ -340,15 +349,26 @@ def create_api_app(
         channels = await db.list_channels()
         ch_map = {ch["chat_id"]: ch for ch in channels}
         show_link = bool(ch_map.get(doc["chat_id"], {}).get("show_channel_link", True))
-        return _enrich_file(doc, bot_username, prem, show_link)
+        return _enrich_file(
+            doc,
+            bot_username,
+            prem,
+            show_link,
+            adult_bot_username=adult_bot_username,
+        )
 
     @app.get("/api/download/{short_id}")
     async def direct_download_file(short_id: str) -> StreamingResponse:
-        if tg_client is None:
-            raise HTTPException(status_code=503, detail="Bot client unavailable")
         doc = await db.get_file(short_id, include_hidden=False)
         if not doc or not doc.get("file_id"):
             raise HTTPException(status_code=404, detail="File not found")
+        client_to_use = (
+            adult_tg_client
+            if (doc.get("category") == "adult" and adult_tg_client is not None)
+            else tg_client
+        )
+        if client_to_use is None:
+            raise HTTPException(status_code=503, detail="Bot client unavailable")
         max_bytes = settings.MAX_DIRECT_MB * 1024 * 1024
         size = int(doc.get("file_size") or 0)
         if size <= 0 or size > max_bytes:
@@ -363,21 +383,26 @@ def create_api_app(
             "Content-Length": str(size),
         }
         return StreamingResponse(
-            tg_client.stream_media(doc["file_id"]),
+            client_to_use.stream_media(doc["file_id"]),
             media_type=doc.get("mime_type") or "application/octet-stream",
             headers=headers,
         )
 
     @app.get("/api/thumb/{short_id}")
     async def get_file_thumbnail(short_id: str) -> StreamingResponse:
-        if tg_client is None:
-            raise HTTPException(status_code=503, detail="Bot client unavailable")
         doc = await db.get_file(short_id, include_hidden=False)
         thumb_id = doc.get("thumb_file_id") if doc else None
         if not thumb_id:
             raise HTTPException(status_code=404, detail="Thumbnail not found")
+        client_to_use = (
+            adult_tg_client
+            if (doc.get("category") == "adult" and adult_tg_client is not None)
+            else tg_client
+        )
+        if client_to_use is None:
+            raise HTTPException(status_code=503, detail="Bot client unavailable")
         return StreamingResponse(
-            tg_client.stream_media(thumb_id),
+            client_to_use.stream_media(thumb_id),
             media_type="image/jpeg",
             headers={"Cache-Control": "public, max-age=86400"},
         )

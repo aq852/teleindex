@@ -34,9 +34,12 @@ async def run() -> None:
     logger.info("Connected to %d MongoDB shard(s)", len(file_dbs))
 
     bot_username = ""
+    adult_bot_username = ""
     tg_client = None
+    adult_tg_client = None
     backfill_manager = None
     delete_task = None
+    adult_delete_task = None
     digest_task = None
 
     if settings.BOT_TOKEN and settings.API_ID and settings.API_HASH:
@@ -59,6 +62,22 @@ async def run() -> None:
         resumed = await backfill_manager.resume_pending_jobs()
         if resumed:
             logger.info("Auto-resumed %d interrupted backfill job(s)", resumed)
+
+        if settings.ADULT_BOT_TOKEN.strip():
+            adult_tg_client = Client(
+                name=f"{settings.SESSION_NAME}_adult",
+                api_id=settings.API_ID,
+                api_hash=settings.API_HASH,
+                bot_token=settings.ADULT_BOT_TOKEN.strip(),
+                in_memory=True,
+            )
+            register_handlers(adult_tg_client, db, settings, backfill_manager)
+            await adult_tg_client.start()
+            adult_me = await adult_tg_client.get_me()
+            adult_bot_username = adult_me.username or ""
+            logger.info("Adult Telegram bot started as @%s", adult_bot_username)
+            await sync_bot_commands(adult_tg_client, settings.admin_id_set)
+            adult_delete_task = asyncio.create_task(auto_delete_loop(adult_tg_client, db))
         delete_task = asyncio.create_task(auto_delete_loop(tg_client, db))
         digest_task = asyncio.create_task(daily_digest_loop(tg_client, db, settings))
     else:
@@ -72,8 +91,10 @@ async def run() -> None:
         settings=settings,
         backfill_manager=backfill_manager,
         bot_username=bot_username,
+        adult_bot_username=adult_bot_username,
         static_dir=static_dir if static_dir.is_dir() else None,
         tg_client=tg_client,
+        adult_tg_client=adult_tg_client,
     )
 
     config = uvicorn.Config(
@@ -95,6 +116,9 @@ async def run() -> None:
         if delete_task:
             delete_task.cancel()
             await asyncio.gather(delete_task, return_exceptions=True)
+        if adult_delete_task:
+            adult_delete_task.cancel()
+            await asyncio.gather(adult_delete_task, return_exceptions=True)
         if digest_task:
             digest_task.cancel()
             await asyncio.gather(digest_task, return_exceptions=True)

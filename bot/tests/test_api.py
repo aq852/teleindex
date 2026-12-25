@@ -755,3 +755,48 @@ async def test_ad_banner_adult_verifier_and_admin_pin():
         assert (await ac.post("/api/adult/verify", json={"token": tok})).status_code == 400
         assert (await ac.post("/api/adult/verify", json={"pin": "6969"})).status_code == 200
         assert (await ac.post("/api/adult/verify", json={"pin": "0000"})).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_adult_bot_routing():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_adult_bot_route"])
+    await db.ensure_indexes()
+
+    sid_norm, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 1,
+            "file_id": "fn",
+            "file_unique_id": "un",
+            "file_name": "Movie.mkv",
+            "file_size": 1000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    sid_adult, _ = await db.upsert_file(
+        {
+            "chat_id": -1002,
+            "message_id": 2,
+            "file_id": "fa",
+            "file_unique_id": "ua",
+            "file_name": "Adult.mp4",
+            "file_size": 1000,
+            "category": "adult",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+
+    api = create_api_app(
+        db=db,
+        settings=Settings(ADMIN_API_KEY="k"),
+        backfill_manager=None,
+        bot_username="MainBot",
+        adult_bot_username="AdultVaultBot",
+    )
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as ac:
+        norm = (await ac.get(f"/api/files/{sid_norm}")).json()
+        adult = (await ac.get(f"/api/files/{sid_adult}")).json()
+        assert norm["bot_link"].startswith("https://t.me/MainBot?start=file_")
+        assert adult["bot_link"].startswith("https://t.me/AdultVaultBot?start=file_")
