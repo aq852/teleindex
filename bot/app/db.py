@@ -46,6 +46,7 @@ class Database:
         self.adult_tokens = db["adult_tokens"]
         self.adult_bot_verifications = db["adult_bot_verifications"]
         self.main_bot_verifications = db["main_bot_verifications"]
+        self.pending_requests = db["pending_requests"]
 
     async def ensure_indexes(self) -> None:
         for col in self.file_collections:
@@ -67,7 +68,8 @@ class Database:
         await self.adult_bot_verifications.create_index("user_id", unique=True)
         await self.main_bot_verifications.create_index("user_id", unique=True)
         await self.adult_tokens.create_index("token", unique=True)
-        await self.adult_bot_verifications.create_index("user_id", unique=True)
+        await self.pending_requests.create_index("query_lower", unique=True)
+        await self.pending_requests.create_index([("done", ASCENDING), ("count", DESCENDING)])
 
     async def _get_shard_used_bytes(self, idx: int) -> int:
         now_ts = time.monotonic()
@@ -220,10 +222,23 @@ class Database:
         exclude_chat_ids: list[int] | None = None,
         chat_id: int | None = None,
         exclude_categories: list[str] | None = None,
+        only_pinned: bool = False,
+        only_hidden: bool = False,
+        missing_poster: bool = False,
     ) -> tuple[list[dict[str, Any]], int]:
         query: dict[str, Any] = {}
-        if not include_hidden:
+        if only_hidden:
+            query["hidden"] = True
+        elif not include_hidden:
             query["hidden"] = {"$ne": True}
+        if only_pinned:
+            query["pinned"] = True
+        if missing_poster:
+            query["$or"] = [
+                {"poster_url": {"$exists": False}},
+                {"poster_url": None},
+                {"poster_url": ""},
+            ]
         if chat_id is not None:
             query["chat_id"] = chat_id
         elif exclude_chat_ids:
@@ -698,6 +713,9 @@ class Database:
                     "main_unlock_hours": 12,
                     "main_shorteners": [],
                     "main_shortener_index": 0,
+                    "main_shortener_stats": {},
+                    "bot_notice_enabled": False,
+                    "bot_notice_text": "",
                     "clean_words": "",
                     "hidden_categories": [],
                 }
@@ -754,6 +772,9 @@ class Database:
         doc.setdefault("main_unlock_hours", 12)
         doc.setdefault("main_shorteners", [])
         doc.setdefault("main_shortener_index", 0)
+        doc.setdefault("main_shortener_stats", {})
+        doc.setdefault("bot_notice_enabled", False)
+        doc.setdefault("bot_notice_text", "")
         doc.setdefault("adult_backup_pin", "")
         doc.setdefault("clean_words", "")
         doc.setdefault("hidden_categories", [])
@@ -1055,3 +1076,112 @@ class Database:
 
     async def remove_pending_delete(self, doc_id: Any) -> None:
         await self.pending_deletes.delete_one({"_id": doc_id})
+
+    async def record_main_shortener_hit(self, url: str, ok: bool) -> None:
+        safe_key = re.sub(r"[.$]", "_", url.strip())
+        if not safe_key:
+            return
+        field = "hits" if ok else "failures"
+        await self.settings.update_one(
+            {"_id": "global"},
+            {"$inc": {f"main_shortener_stats.{safe_key}.{field}": 1}},
+            upsert=True,
+        )
+
+    async def list_bot_verifications(self, bot_kind: str, limit: int = 50) -> list[dict[str, Any]]:
+        col = self.adult_bot_verifications if bot_kind == "adult" else self.main_bot_verifications
+        now = datetime.now(timezone.utc)
+        docs = (
+            await col.find({"expires_at": {"$gt": now}}, {"_id": 0})
+            .sort("expires_at", DESCENDING)
+            .limit(limit)
+            .to_list(length=limit)
+        )
+        return docs
+
+    async def revoke_bot_verification(self, bot_kind: str, user_id: int) -> bool:
+        col = self.adult_bot_verifications if bot_kind == "adult" else self.main_bot_verifications
+        res = await col.delete_one({"user_id": user_id})
+        return res.deleted_count > 0
+
+    async def count_bot_verifications(self) -> dict[str, int]:
+        now = datetime.now(timezone.utc)
+        main_cnt = await self.main_bot_verifications.count_documents({"expires_at": {"$gt": now}})
+        adult_cnt = await self.adult_bot_verifications.count_documents({"expires_at": {"$gt": now}})
+        return {"main": main_cnt, "adult": adult_cnt}
+
+    async def log_missing_request(self, query: str, chat_id: int | None = None) -> None:
+        cleaned = query.strip()
+        if not cleaned:
+            return
+        q_lower = cleaned.lower()
+        now = datetime.now(timezone.utc)
+        await self.pending_requests.update_one(
+            {"query_lower": q_lower},
+            {
+                "$set": {
+                    "query": cleaned,
+                    "query_lower": q_lower,
+                    "last_requested_at": now,
+                    "done": False,
+                    "chat_id": chat_id,
+                },
+                "$inc": {"count": 1},
+            },
+            upsert=True,
+        )
+
+    async def list_missing_requests(self, limit: int = 100) -> list[dict[str, Any]]:
+        docs = (
+            await self.pending_requests.find({}, {"_id": 0})
+            .sort([("done", ASCENDING), ("count", DESCENDING), ("last_requested_at", DESCENDING)])
+            .limit(limit)
+            .to_list(length=limit)
+        )
+        return docs
+
+    async def mark_missing_request_done(self, query_lower: str, done: bool = True) -> bool:
+        res = await self.pending_requests.update_one(
+            {"query_lower": query_lower.strip().lower()},
+            {"$set": {"done": done}},
+        )
+        return res.matched_count > 0
+
+    async def delete_missing_request(self, query_lower: str) -> bool:
+        res = await self.pending_requests.delete_one({"query_lower": query_lower.strip().lower()})
+        return res.deleted_count > 0
+
+    async def count_missing_requests(self) -> int:
+        return await self.pending_requests.count_documents({"done": {"$ne": True}})
+
+    async def export_config(self) -> dict[str, Any]:
+        settings = await self.get_global_settings()
+        channels = await self.list_channels()
+        return {"settings": settings, "channels": channels}
+
+    async def import_config(self, data: dict[str, Any]) -> dict[str, int]:
+        imported_settings = 0
+        imported_channels = 0
+        if isinstance(data.get("settings"), dict):
+            s = dict(data["settings"])
+            s.pop("_id", None)
+            if s:
+                await self.update_global_settings(s)
+                imported_settings = 1
+        if isinstance(data.get("channels"), list):
+            for ch in data["channels"]:
+                if isinstance(ch, dict) and ch.get("chat_id") is not None:
+                    await self.upsert_channel(
+                        chat_id=int(ch["chat_id"]),
+                        title=str(ch.get("title") or "Channel"),
+                        username=ch.get("username"),
+                        invite_link=ch.get("invite_link"),
+                        role=str(ch.get("role") or "index_source"),
+                        is_adult=bool(ch.get("is_adult", False)),
+                        show_channel_link=bool(ch.get("show_channel_link", True)),
+                        show_on_homepage=bool(ch.get("show_on_homepage", True)),
+                        show_in_search=bool(ch.get("show_in_search", True)),
+                        protect_content=bool(ch.get("protect_content", False)),
+                    )
+                    imported_channels += 1
+        return {"settings": imported_settings, "channels": imported_channels}

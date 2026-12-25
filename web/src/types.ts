@@ -98,6 +98,16 @@ export interface PublicConfig {
   main_bot_verifier_enabled?: boolean;
   main_unlock_hours?: number;
   main_shorteners?: { url: string; api_key: string }[];
+  bot_notice_enabled?: boolean;
+  bot_notice_text?: string;
+}
+
+export interface MissingRequestItem {
+  query: string;
+  query_lower: string;
+  count: number;
+  last_requested_at: string;
+  done?: boolean;
 }
 
 export interface StatsResponse {

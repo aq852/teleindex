@@ -197,6 +197,7 @@ async def check_bot_verification(
         pool = await db.get_round_robin_main_shorteners()
         for entry in pool:
             short = await _shorten_url(entry["url"], entry["api_key"], target_url)
+            await db.record_main_shortener_hit(entry["url"], bool(short))
             if short:
                 verify_url = short
                 break
@@ -677,12 +678,13 @@ async def handle_request_group_message(
         page=1, limit=3, q=text, exclude_chat_ids=hidden_search or None
     )
     if not items:
+        chat_id = getattr(getattr(message, "chat", None), "id", None)
+        await db.log_missing_request(text, chat_id)
         sent = await message.reply_text(
             f"❌ **{text}** abhi database me available nahi hai.\n"
             "Admin ko request mil gayi hai — jald hi upload kar diya jayega!"
         )
         auto_del = int(gs.get("request_group_auto_delete_seconds", 300))
-        chat_id = getattr(getattr(message, "chat", None), "id", None)
         if auto_del > 0 and sent is not None and chat_id:
             delete_at = datetime.now(timezone.utc) + timedelta(seconds=auto_del)
             await db.add_pending_delete(chat_id, sent.id, delete_at)
@@ -856,6 +858,8 @@ async def send_welcome_with_fsub(
     site_title = gs.get("site_title", "TeleIndex")
     raw_welcome = gs.get("welcome_message") or f"🎬 **Welcome to {site_title}!**"
     welcome_text = raw_welcome.replace("{site_title}", site_title)
+    if gs.get("bot_notice_enabled") and (gs.get("bot_notice_text") or "").strip():
+        welcome_text = f"📢 **Notice:** {(gs.get('bot_notice_text') or '').strip()}\n\n{welcome_text}"
 
     kb = []
     web_url = (gs.get("web_url") or settings.WEB_URL or "").strip().rstrip("/")

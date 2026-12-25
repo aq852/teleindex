@@ -20,6 +20,7 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
   const [q, setQ] = useState('');
   const [channels, setChannels] = useState<ChannelItem[]>([]);
   const [selectedChannel, setSelectedChannel] = useState('');
+  const [quickFilter, setQuickFilter] = useState<'all' | 'pinned' | 'hidden' | 'no_poster' | 'adult' | 'direct_link'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [statusMsg, setStatusMsg] = useState('');
 
@@ -29,6 +30,15 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
       limit: 50,
       q,
       chatId: selectedChannel ? Number(selectedChannel) : undefined,
+      onlyPinned: quickFilter === 'pinned',
+      onlyHidden: quickFilter === 'hidden',
+      missingPoster: quickFilter === 'no_poster',
+      category:
+        quickFilter === 'adult'
+          ? 'adult'
+          : quickFilter === 'direct_link'
+          ? 'direct_link'
+          : undefined,
     }).then((res) => {
       setFiles(res.items);
       setTotal(res.total);
@@ -43,7 +53,7 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
   useEffect(() => {
     const t = setTimeout(load, 250);
     return () => clearTimeout(t);
-  }, [adminKey, q, page, selectedChannel]);
+  }, [adminKey, q, page, selectedChannel, quickFilter]);
 
   const handleDeleteAll = async () => {
     const first = window.confirm('Delete ALL indexed files from database? This cannot be undone!');
@@ -154,6 +164,33 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
       </div>
 
       {statusMsg && <p className="text-xs text-emerald-400">{statusMsg}</p>}
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {[
+          { id: 'all', label: 'All' },
+          { id: 'pinned', label: 'Pinned' },
+          { id: 'hidden', label: 'Hidden' },
+          { id: 'no_poster', label: 'No Poster' },
+          { id: 'adult', label: '18+' },
+          { id: 'direct_link', label: 'Direct Links' },
+        ].map((chip) => (
+          <button
+            key={chip.id}
+            type="button"
+            onClick={() => {
+              setQuickFilter(chip.id as typeof quickFilter);
+              setPage(1);
+            }}
+            className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+              quickFilter === chip.id
+                ? 'border-rose-500 bg-rose-600 text-white'
+                : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
 
       {files.length > 0 && (
         <label className="inline-flex items-center gap-2 text-xs text-slate-400">

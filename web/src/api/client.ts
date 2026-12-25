@@ -221,6 +221,8 @@ export function adminUpdateSettings(
     main_bot_verifier_enabled?: boolean;
     main_unlock_hours?: number;
     main_shorteners?: { url: string; api_key: string }[];
+    bot_notice_enabled?: boolean;
+    bot_notice_text?: string;
     adult_backup_pin?: string;
     clean_words?: string;
     hidden_categories?: string[];
@@ -281,13 +283,26 @@ export function resolveMediaUrl(url?: string | null): string | null {
 
 export function adminListFiles(
   adminKey: string,
-  params: { page?: number; limit?: number; q?: string; chatId?: number }
+  params: {
+    page?: number;
+    limit?: number;
+    q?: string;
+    chatId?: number;
+    category?: string;
+    onlyPinned?: boolean;
+    onlyHidden?: boolean;
+    missingPoster?: boolean;
+  }
 ): Promise<{ items: FileItem[]; total: number; page: number; limit: number }> {
   const qs = new URLSearchParams();
   if (params.page) qs.set('page', String(params.page));
   if (params.limit) qs.set('limit', String(params.limit));
   if (params.q?.trim()) qs.set('q', params.q.trim());
   if (params.chatId !== undefined) qs.set('chat_id', String(params.chatId));
+  if (params.category) qs.set('category', params.category);
+  if (params.onlyPinned) qs.set('only_pinned', 'true');
+  if (params.onlyHidden) qs.set('only_hidden', 'true');
+  if (params.missingPoster) qs.set('missing_poster', 'true');
   return request(`/api/admin/files?${qs.toString()}`, {
     headers: adminHeaders(adminKey),
   });
@@ -464,6 +479,11 @@ export function adminGetOverview(adminKey: string): Promise<{
   };
   premium_users: number;
   pending_deletes: number;
+  active_channels?: number;
+  pending_requests?: number;
+  verifications?: { main: number; adult: number };
+  maintenance_mode?: boolean;
+  backfill_running?: boolean;
   bot_username: string;
   databases?: Array<{
     index: number;
@@ -518,5 +538,90 @@ export function adminListUsers(
   if (params.q?.trim()) qs.set('q', params.q.trim());
   return request(`/api/admin/users?${qs.toString()}`, {
     headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminListRequests(adminKey: string): Promise<{
+  items: Array<{
+    query: string;
+    query_lower: string;
+    count: number;
+    last_requested_at: string;
+    done?: boolean;
+  }>;
+}> {
+  return request('/api/admin/requests', { headers: adminHeaders(adminKey) });
+}
+
+export function adminMarkRequestDone(
+  adminKey: string,
+  queryLower: string,
+  done = true
+): Promise<{ ok: boolean }> {
+  const qs = new URLSearchParams({ query_lower: queryLower, done: String(done) });
+  return request(`/api/admin/requests/done?${qs.toString()}`, {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminDeleteRequest(
+  adminKey: string,
+  queryLower: string
+): Promise<{ ok: boolean }> {
+  const qs = new URLSearchParams({ query_lower: queryLower });
+  return request(`/api/admin/requests?${qs.toString()}`, {
+    method: 'DELETE',
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminListVerifications(adminKey: string): Promise<{
+  main: Array<{ user_id: number; expires_at: string }>;
+  adult: Array<{ user_id: number; expires_at: string }>;
+  shortener_stats: Record<string, { hits?: number; failures?: number }>;
+}> {
+  return request('/api/admin/verifications', { headers: adminHeaders(adminKey) });
+}
+
+export function adminGrantVerification(
+  adminKey: string,
+  userId: number,
+  botKind: 'main' | 'adult',
+  hours: number
+): Promise<{ ok: boolean; user_id: number; bot_kind: string; expires_at: string }> {
+  return request('/api/admin/verifications/grant', {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+    body: JSON.stringify({ user_id: userId, bot_kind: botKind, hours }),
+  });
+}
+
+export function adminRevokeVerification(
+  adminKey: string,
+  botKind: 'main' | 'adult',
+  userId: number
+): Promise<{ ok: boolean }> {
+  return request(`/api/admin/verifications/${botKind}/${userId}`, {
+    method: 'DELETE',
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminExportConfig(adminKey: string): Promise<{
+  settings: Record<string, unknown>;
+  channels: Array<Record<string, unknown>>;
+}> {
+  return request('/api/admin/export-config', { headers: adminHeaders(adminKey) });
+}
+
+export function adminImportConfig(
+  adminKey: string,
+  data: { settings?: Record<string, unknown>; channels?: Array<Record<string, unknown>> }
+): Promise<{ settings: number; channels: number }> {
+  return request('/api/admin/import-config', {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+    body: JSON.stringify(data),
   });
 }

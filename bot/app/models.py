@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -128,6 +128,8 @@ class SettingsUpdateIn(BaseModel):
     main_bot_verifier_enabled: bool | None = None
     main_unlock_hours: int | None = Field(default=None, ge=1, le=720)
     main_shorteners: list[MainShortenerIn] | None = None
+    bot_notice_enabled: bool | None = None
+    bot_notice_text: str | None = Field(default=None, max_length=1000)
     clean_words: str | None = Field(default=None, max_length=1000)
     hidden_categories: list[str] | None = None
 
@@ -138,6 +140,17 @@ class FileUpdateIn(BaseModel):
     poster_url: str | None = Field(default=None, max_length=500)
     file_name: str | None = Field(default=None, min_length=1, max_length=255)
     category: FileCategory | None = None
+
+
+class VerificationGrantIn(BaseModel):
+    user_id: int
+    bot_kind: Literal["main", "adult"] = "main"
+    hours: int = Field(default=12, ge=1, le=720)
+
+
+class ConfigImportIn(BaseModel):
+    settings: dict[str, Any] | None = None
+    channels: list[dict[str, Any]] | None = None
 
 
 class BulkDeleteIn(BaseModel):

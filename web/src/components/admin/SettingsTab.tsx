@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Megaphone, RefreshCw, Save } from 'lucide-react';
+import { Download, Megaphone, RefreshCw, Save, Upload } from 'lucide-react';
 import {
+  adminExportConfig,
   adminGetSettings,
   adminGetTmdbSyncStatus,
+  adminImportConfig,
   adminSendDigest,
   adminStartTmdbSync,
   adminUpdateSettings,
@@ -28,6 +30,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [digestClickableLinks, setDigestClickableLinks] = useState(false);
   const [digestShowRequestBtn, setDigestShowRequestBtn] = useState(false);
   const [digestStatus, setDigestStatus] = useState('');
+  const [botNoticeEnabled, setBotNoticeEnabled] = useState(false);
+  const [botNoticeText, setBotNoticeText] = useState('');
+  const [backupMsg, setBackupMsg] = useState('');
   const [shortenerEnabled, setShortenerEnabled] = useState(false);
   const [shortenerUrl, setShortenerUrl] = useState('');
   const [shortenerApiKey, setShortenerApiKey] = useState('');
@@ -109,6 +114,8 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setAdultBackupPin(cfg.adult_backup_pin || '');
       setCleanWords(cfg.clean_words || '');
       setHiddenCategories(cfg.hidden_categories || []);
+      setBotNoticeEnabled(Boolean(cfg.bot_notice_enabled));
+      setBotNoticeText(cfg.bot_notice_text || '');
       setPremiumChannelEnabled(Boolean(cfg.premium_channel_enabled));
       setPremiumUrl(cfg.premium_url || '');
     });
@@ -161,6 +168,8 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       main_bot_verifier_enabled: mainBotVerifierEnabled,
       main_unlock_hours: Number(mainUnlockHours) || 12,
       main_shorteners: mainShorteners.filter((s) => s.url.trim() && s.api_key.trim()),
+      bot_notice_enabled: botNoticeEnabled,
+      bot_notice_text: botNoticeText,
       stream_enabled: streamEnabled,
       maintenance_mode: maintenanceMode,
       maintenance_message: maintenanceMessage,
@@ -705,6 +714,71 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           {syncStatus?.running ? 'Syncing Posters...' : 'Sync Posters & Clean Words'}
         </button>
         {saved && <span className="text-xs text-emerald-400">Saved!</span>}
+      </div>
+      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <label className="flex items-center gap-2 text-xs font-medium text-amber-300">
+          <input
+            type="checkbox"
+            checked={botNoticeEnabled}
+            onChange={(e) => setBotNoticeEnabled(e.target.checked)}
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          Show Announcement / Notice Banner on Bot /start
+        </label>
+        <input
+          value={botNoticeText}
+          onChange={(e) => setBotNoticeText(e.target.value)}
+          placeholder="e.g. New server live! Join backup channel for latest updates."
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-amber-500"
+        />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <div>
+          <p className="text-xs font-semibold text-slate-200">Config Backup (Channels + Settings)</p>
+          <p className="text-[11px] text-slate-400">Export or restore your bot configuration as JSON</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              const data = await adminExportConfig(adminKey);
+              const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `teleindex-config-${new Date().toISOString().slice(0, 10)}.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+              setBackupMsg('Config exported!');
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-sky-500"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export JSON
+          </button>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-emerald-500">
+            <Upload className="h-3.5 w-3.5" />
+            Import JSON
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                  const parsed = JSON.parse(await file.text());
+                  const res = await adminImportConfig(adminKey, parsed);
+                  setBackupMsg(`Imported ${res.channels} channels & ${res.settings} settings!`);
+                } catch {
+                  setBackupMsg('Invalid config JSON');
+                }
+                e.target.value = '';
+              }}
+            />
+          </label>
+          {backupMsg && <span className="text-xs text-emerald-400">{backupMsg}</span>}
+        </div>
       </div>
       {syncStatus && (syncStatus.running || syncStatus.checked > 0) && (
         <p className="text-[11px] text-slate-400">

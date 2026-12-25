@@ -25,9 +25,11 @@ from app.models import (
     BulkDeleteIn,
     ChannelIn,
     ChannelUpdateIn,
+    ConfigImportIn,
     FileUpdateIn,
     PremiumUserIn,
     RedeemCodeCreateIn,
+    VerificationGrantIn,
     SettingsUpdateIn,
 )
 from app.tmdb import clear_tmdb_cache, fetch_tmdb_metadata
@@ -666,6 +668,10 @@ def create_api_app(
     async def admin_get_overview() -> dict[str, Any]:
         stats = await db.get_stats()
         user_stats = await db.get_user_stats()
+        gs = await db.get_global_settings()
+        channels = await db.list_channels()
+        jobs = await db.list_jobs(limit=10)
+        ver_counts = await db.count_bot_verifications()
         return {
             "total_files": stats["total_files"],
             "total_size": stats["total_size"],
@@ -673,9 +679,66 @@ def create_api_app(
             "user_stats": user_stats,
             "premium_users": len(await db.list_premium_users()),
             "pending_deletes": await db.count_pending_deletes(),
+            "active_channels": len(channels),
+            "pending_requests": await db.count_missing_requests(),
+            "verifications": ver_counts,
+            "maintenance_mode": bool(gs.get("maintenance_mode", False)),
+            "backfill_running": any(j.get("status") == "running" for j in jobs),
             "bot_username": bot_username,
             "databases": await db.get_db_storage_stats(),
         }
+
+    @app.get("/api/admin/requests", dependencies=[Depends(require_admin)])
+    async def admin_list_requests() -> dict[str, Any]:
+        return {"items": await db.list_missing_requests()}
+
+    @app.post("/api/admin/requests/done", dependencies=[Depends(require_admin)])
+    async def admin_mark_request_done(query_lower: str = Query(...), done: bool = Query(default=True)) -> dict[str, bool]:
+        ok = await db.mark_missing_request_done(query_lower, done=done)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Request not found")
+        return {"ok": True}
+
+    @app.delete("/api/admin/requests", dependencies=[Depends(require_admin)])
+    async def admin_delete_request(query_lower: str = Query(...)) -> dict[str, bool]:
+        ok = await db.delete_missing_request(query_lower)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Request not found")
+        return {"ok": True}
+
+    @app.get("/api/admin/verifications", dependencies=[Depends(require_admin)])
+    async def admin_list_verifications() -> dict[str, Any]:
+        gs = await db.get_global_settings()
+        return {
+            "main": await db.list_bot_verifications("main"),
+            "adult": await db.list_bot_verifications("adult"),
+            "shortener_stats": gs.get("main_shortener_stats") or {},
+        }
+
+    @app.post("/api/admin/verifications/grant", dependencies=[Depends(require_admin)])
+    async def admin_grant_verification(payload: VerificationGrantIn) -> dict[str, Any]:
+        if payload.bot_kind == "adult":
+            exp = await db.set_adult_bot_verified(payload.user_id, hours=payload.hours)
+        else:
+            exp = await db.set_main_bot_verified(payload.user_id, hours=payload.hours)
+        return {"ok": True, "user_id": payload.user_id, "bot_kind": payload.bot_kind, "expires_at": exp}
+
+    @app.delete("/api/admin/verifications/{bot_kind}/{user_id}", dependencies=[Depends(require_admin)])
+    async def admin_revoke_verification(bot_kind: str, user_id: int) -> dict[str, bool]:
+        if bot_kind not in ("main", "adult"):
+            raise HTTPException(status_code=400, detail="Invalid bot_kind")
+        ok = await db.revoke_bot_verification(bot_kind, user_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Verification not found")
+        return {"ok": True}
+
+    @app.get("/api/admin/export-config", dependencies=[Depends(require_admin)])
+    async def admin_export_config() -> dict[str, Any]:
+        return await db.export_config()
+
+    @app.post("/api/admin/import-config", dependencies=[Depends(require_admin)])
+    async def admin_import_config(payload: ConfigImportIn) -> dict[str, int]:
+        return await db.import_config(payload.model_dump(exclude_none=True))
 
     broadcast_state: dict[str, Any] = {
         "running": False,
@@ -743,9 +806,21 @@ def create_api_app(
         limit: int = Query(default=24, ge=1, le=100),
         q: str | None = Query(default=None),
         chat_id: int | None = Query(default=None),
+        category: str | None = Query(default=None),
+        only_pinned: bool = Query(default=False),
+        only_hidden: bool = Query(default=False),
+        missing_poster: bool = Query(default=False),
     ) -> dict[str, Any]:
         items, total = await db.list_files(
-            page=page, limit=limit, q=q, include_hidden=True, chat_id=chat_id
+            page=page,
+            limit=limit,
+            q=q,
+            category=category,
+            include_hidden=True,
+            chat_id=chat_id,
+            only_pinned=only_pinned,
+            only_hidden=only_hidden,
+            missing_poster=missing_poster,
         )
         return {
             "items": [_enrich_file(item, bot_username) for item in items],
