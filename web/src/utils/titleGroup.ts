@@ -66,8 +66,9 @@ export function parseFileTitle(
       ? partMatch[1].replace(/\s+/g, ' ')
       : null;
 
-  // Strip extension, custom clean words, channel mentions, promo brackets, and normalize dots/underscores
+  // Strip extension, emojis, custom clean words, channel mentions, promo brackets, and normalize dots/underscores
   let base = fileName.replace(/\.[a-z0-9]{2,5}$/i, '');
+  base = base.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ');
   for (const raw of extraWords) {
     const w = raw.trim();
     if (w) {
