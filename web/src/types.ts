@@ -15,6 +15,7 @@ export interface DirectLinkItem {
   url: string;
   size?: string | null;
   quality?: string | null;
+  episode_tag?: string | null;
 }
 
 export interface FileItem {

@@ -199,18 +199,42 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
 
   const episodeGroups = useMemo(() => {
     if (!group?.isSeries) return null;
-    const map = new Map<string, { label: string; items: FileItem[] }>();
+    const map = new Map<
+      string,
+      {
+        label: string;
+        items: FileItem[];
+        directLinks: { shortId: string; dl: NonNullable<FileItem['direct_links']>[number] }[];
+      }
+    >();
+    const getOrCreate = (lbl: string) => {
+      let entry = map.get(lbl);
+      if (!entry) {
+        entry = { label: lbl, items: [], directLinks: [] };
+        map.set(lbl, entry);
+      }
+      return entry;
+    };
     for (const v of filteredVariants) {
       const p = parseFileTitle(v.file_name, v.caption, extraWords);
-      const label = p.tag || v.file_name;
-      const existing = map.get(label);
-      if (existing) {
-        existing.items.push(v);
+      const fallbackLabel = p.tag || v.file_name;
+      if (v.category === 'direct_link' && v.direct_links && v.direct_links.length > 0) {
+        for (const dl of v.direct_links) {
+          const targetLabel = dl.episode_tag || fallbackLabel;
+          getOrCreate(targetLabel).directLinks.push({ shortId: v.short_id, dl });
+        }
       } else {
-        map.set(label, { label, items: [v] });
+        const entry = getOrCreate(fallbackLabel);
+        entry.items.push(v);
+        if (v.direct_links && v.direct_links.length > 0) {
+          for (const dl of v.direct_links) {
+            const targetLabel = dl.episode_tag || fallbackLabel;
+            getOrCreate(targetLabel).directLinks.push({ shortId: v.short_id, dl });
+          }
+        }
       }
     }
-    return Array.from(map.values());
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
   }, [group?.isSeries, filteredVariants, extraWords]);
 
   const seasonAnchor = useMemo(() => {
@@ -512,11 +536,14 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                         {ep.label}
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-zinc-400">
-                        {ep.items.length} quality option(s)
+                        {ep.items.length > 0
+                          ? `${ep.items.length} quality option(s)`
+                          : `${ep.directLinks.length} direct link(s)`}
                       </span>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  {ep.items.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
                     {ep.items.map((v) => {
                       const p = parseFileTitle(v.file_name, v.caption, extraWords);
                       const qLabel = p.quality || 'File';
@@ -573,36 +600,35 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                         </div>
                       );
                     })}
-                  </div>
-                  {ep.items.some((v) => v.direct_links && v.direct_links.length > 0) && (
+                    </div>
+                  )}
+                  {ep.directLinks.length > 0 && (
                     <div className="grid grid-cols-1 gap-2 border-t border-slate-200 pt-2.5 dark:border-zinc-800 sm:grid-cols-2">
-                      {ep.items.flatMap((v) =>
-                        (v.direct_links || []).map((dl, idx) => (
-                          <a
-                            key={`${v.short_id}-${dl.url}-${idx}`}
-                            href={dl.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="group flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-gradient-to-r from-emerald-500/15 to-zinc-900 px-3.5 py-2.5 text-xs font-semibold text-emerald-300 shadow-sm transition hover:border-emerald-400/60 hover:from-emerald-500/25"
-                          >
-                            <span className="flex min-w-0 items-center gap-2 truncate">
-                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400">
-                                <Link2 className="h-3.5 w-3.5" />
+                      {ep.directLinks.map(({ shortId: sid, dl }, idx) => (
+                        <a
+                          key={`${sid}-${dl.url}-${idx}`}
+                          href={dl.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="group flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-gradient-to-r from-emerald-500/15 to-zinc-900 px-3.5 py-2.5 text-xs font-semibold text-emerald-300 shadow-sm transition hover:border-emerald-400/60 hover:from-emerald-500/25"
+                        >
+                          <span className="flex min-w-0 items-center gap-2 truncate">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400">
+                              <Link2 className="h-3.5 w-3.5" />
+                            </span>
+                            <span className="truncate">{dl.label}</span>
+                            {dl.quality && (
+                              <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                {dl.quality}
                               </span>
-                              <span className="truncate">{dl.label}</span>
-                              {dl.quality && (
-                                <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                                  {dl.quality}
-                                </span>
-                              )}
-                            </span>
-                            <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-zinc-300">
-                              {dl.size && <span>{dl.size}</span>}
-                              <ExternalLink className="h-3.5 w-3.5 text-emerald-400 transition group-hover:translate-x-0.5" />
-                            </span>
-                          </a>
-                        ))
-                      )}
+                            )}
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-zinc-300">
+                            {dl.size && <span>{dl.size}</span>}
+                            <ExternalLink className="h-3.5 w-3.5 text-emerald-400 transition group-hover:translate-x-0.5" />
+                          </span>
+                        </a>
+                      ))}
                     </div>
                   )}
                   {ep.items.some((v) => v.short_id === previewShortId) && previewShortId && (

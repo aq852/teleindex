@@ -261,8 +261,16 @@ def _extract_direct_link_metadata(message: Any) -> dict[str, Any] | None:
         if qual_str == "2160P":
             qual_str = "4K"
 
+        ep_m = re.search(r"\bS(\d{1,2})[\s.\-_]*E(\d{1,3})\b|\bEp?\.?\s*(\d{1,3})\b", ctx_text, re.I)
+        episode_tag: str | None = None
+        if ep_m:
+            if ep_m.group(1) and ep_m.group(2):
+                episode_tag = f"S{int(ep_m.group(1)):02d}E{int(ep_m.group(2)):02d}"
+            elif ep_m.group(3):
+                episode_tag = f"E{int(ep_m.group(3)):02d}"
+
         label = anchor.lstrip("▸•► ").strip() if anchor and len(anchor) <= 28 else default_label
-        if not label or label.startswith("http"):
+        if not label or label.startswith("http") or not re.search(r"[A-Za-z0-9]", label):
             label = default_label
 
         direct_links.append(
@@ -272,6 +280,7 @@ def _extract_direct_link_metadata(message: Any) -> dict[str, Any] | None:
                 "url": url,
                 "size": size_str,
                 "quality": qual_str,
+                "episode_tag": episode_tag,
             }
         )
 
