@@ -746,6 +746,8 @@ class Database:
                     "shortener_enabled": False,
                     "shortener_url": "",
                     "shortener_api_key": "",
+                    "full_season_enabled": True,
+                    "full_season_vip_only": False,
                     "stream_enabled": False,
                     "maintenance_mode": False,
                     "maintenance_message": "We are currently undergoing maintenance. Please check back shortly!",
@@ -803,6 +805,8 @@ class Database:
         doc.setdefault("shortener_enabled", False)
         doc.setdefault("shortener_url", "")
         doc.setdefault("shortener_api_key", "")
+        doc.setdefault("full_season_enabled", True)
+        doc.setdefault("full_season_vip_only", False)
         doc.setdefault("stream_enabled", False)
         doc.setdefault("maintenance_mode", False)
         doc.setdefault(

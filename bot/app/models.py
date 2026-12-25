@@ -108,6 +108,8 @@ class SettingsUpdateIn(BaseModel):
     shortener_enabled: bool | None = None
     shortener_url: str | None = Field(default=None, max_length=300)
     shortener_api_key: str | None = Field(default=None, max_length=200)
+    full_season_enabled: bool | None = None
+    full_season_vip_only: bool | None = None
     stream_enabled: bool | None = None
     maintenance_mode: bool | None = None
     maintenance_message: str | None = Field(default=None, max_length=500)

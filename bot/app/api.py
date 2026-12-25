@@ -188,6 +188,8 @@ def create_api_app(
                 "popup_ad_link": gs.get("popup_ad_link") or "",
                 "adult_verifier_enabled": bool(gs.get("adult_verifier_enabled", False)),
                 "adult_unlock_hours": int(gs.get("adult_unlock_hours", 12)),
+                "full_season_enabled": bool(gs.get("full_season_enabled", True)),
+                "full_season_vip_only": bool(gs.get("full_season_vip_only", False)),
             },
         )
 

@@ -487,6 +487,26 @@ async def handle_season_delivery(
     if not await check_user_access(client, db, user_id, reply_target, admin_ids):
         return
     gs = await db.get_global_settings()
+    if not gs.get("full_season_enabled", True):
+        await client.send_message(
+            reply_target,
+            "❌ **Get Full Season** is currently disabled by the admin.",
+        )
+        return
+    is_prem_early = await db.is_premium_user(user_id)
+    if (
+        gs.get("full_season_vip_only", False)
+        and not is_prem_early
+        and not (admin_ids and user_id in admin_ids)
+    ):
+        prem_url = (gs.get("premium_url") or "").strip()
+        kb = [[InlineKeyboardButton("👑 Get VIP", url=prem_url)]] if prem_url else []
+        await client.send_message(
+            reply_target,
+            "👑 **VIP Only Feature**\n\n**Get Full Season** is only available for VIP members.",
+            reply_markup=InlineKeyboardMarkup(kb) if kb else None,
+        )
+        return
     wait_sec = get_rate_limit_remaining(
         "delivery", user_id, int(gs.get("rate_limit_seconds", 10)), admin_ids
     )

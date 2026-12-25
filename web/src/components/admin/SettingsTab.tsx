@@ -36,6 +36,8 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [shortenerEnabled, setShortenerEnabled] = useState(false);
   const [shortenerUrl, setShortenerUrl] = useState('');
   const [shortenerApiKey, setShortenerApiKey] = useState('');
+  const [fullSeasonEnabled, setFullSeasonEnabled] = useState(true);
+  const [fullSeasonVipOnly, setFullSeasonVipOnly] = useState(false);
   const [mainBotVerifierEnabled, setMainBotVerifierEnabled] = useState(false);
   const [mainUnlockHours, setMainUnlockHours] = useState(12);
   const [mainShorteners, setMainShorteners] = useState<{ url: string; api_key: string }[]>([]);
@@ -89,6 +91,8 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setShortenerEnabled(Boolean(cfg.shortener_enabled));
       setShortenerUrl(cfg.shortener_url || '');
       setShortenerApiKey(cfg.shortener_api_key || '');
+      setFullSeasonEnabled(cfg.full_season_enabled !== false);
+      setFullSeasonVipOnly(Boolean(cfg.full_season_vip_only));
       setMainBotVerifierEnabled(Boolean(cfg.main_bot_verifier_enabled));
       setMainUnlockHours(cfg.main_unlock_hours ?? 12);
       setMainShorteners(
@@ -165,6 +169,8 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       shortener_enabled: shortenerEnabled,
       shortener_url: shortenerUrl,
       shortener_api_key: shortenerApiKey,
+      full_season_enabled: fullSeasonEnabled,
+      full_season_vip_only: fullSeasonVipOnly,
       main_bot_verifier_enabled: mainBotVerifierEnabled,
       main_unlock_hours: Number(mainUnlockHours) || 12,
       main_shorteners: mainShorteners.filter((s) => s.url.trim() && s.api_key.trim()),
@@ -441,6 +447,26 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
         )}
       </div>
       <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+          <label className="flex items-center gap-2 text-xs font-medium text-emerald-300">
+            <input
+              type="checkbox"
+              checked={fullSeasonEnabled}
+              onChange={(e) => setFullSeasonEnabled(e.target.checked)}
+              className="rounded border-slate-600 bg-slate-900"
+            />
+            Enable &quot;Get Full Season&quot; Button
+          </label>
+          <label className="flex items-center gap-2 text-xs font-medium text-amber-300">
+            <input
+              type="checkbox"
+              checked={fullSeasonVipOnly}
+              onChange={(e) => setFullSeasonVipOnly(e.target.checked)}
+              className="rounded border-slate-600 bg-slate-900"
+            />
+            VIP / Premium Only (unchecked = Free for everyone)
+          </label>
+        </div>
         <label className="flex items-center gap-2 text-xs font-medium text-slate-300">
           <input
             type="checkbox"

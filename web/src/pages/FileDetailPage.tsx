@@ -494,17 +494,26 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                   </button>
                 )}
               </div>
-              {seasonAnchor && config.bot_username && seasonTab !== 'all' && (
-                <a
-                  href={`https://t.me/${config.bot_username.replace(/^@/, '')}?start=season_${seasonAnchor.short_id}_${seasonTab}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  Get Full Season {seasonTab}
-                </a>
-              )}
+              {seasonAnchor &&
+                config.bot_username &&
+                seasonTab !== 'all' &&
+                config.full_season_enabled !== false && (
+                  <a
+                    href={`https://t.me/${config.bot_username.replace(/^@/, '')}?start=season_${seasonAnchor.short_id}_${seasonTab}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition ${
+                      config.full_season_vip_only
+                        ? 'bg-amber-600 hover:bg-amber-500'
+                        : 'bg-emerald-600 hover:bg-emerald-500'
+                    }`}
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {config.full_season_vip_only
+                      ? `👑 Get Full Season ${seasonTab} (VIP)`
+                      : `Get Full Season ${seasonTab}`}
+                  </a>
+                )}
             </div>
           )}
 

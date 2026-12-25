@@ -223,6 +223,8 @@ export function adminUpdateSettings(
     main_shorteners?: { url: string; api_key: string }[];
     bot_notice_enabled?: boolean;
     bot_notice_text?: string;
+    full_season_enabled?: boolean;
+    full_season_vip_only?: boolean;
     adult_backup_pin?: string;
     clean_words?: string;
     hidden_categories?: string[];
