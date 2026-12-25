@@ -172,9 +172,9 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
         {files.map((f) => (
           <div
             key={f.short_id}
-            className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-3"
+            className="flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3.5 sm:flex-row sm:items-center sm:justify-between"
           >
-            <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
               <input
                 type="checkbox"
                 checked={selectedIds.includes(f.short_id)}
@@ -185,9 +185,9 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
                       : prev.filter((id) => id !== f.short_id)
                   )
                 }
-                className="shrink-0 rounded border-slate-600 bg-slate-900"
+                className="mt-1 shrink-0 rounded border-zinc-600 bg-zinc-950"
               />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-slate-100">
                 {f.file_name}{' '}
                 {f.hidden && (
