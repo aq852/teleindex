@@ -285,11 +285,20 @@ async def handle_file_delivery(
 
     web_url = (settings.get("web_url") or "").strip().rstrip("/")
     req_url = (settings.get("request_group_url") or "").strip()
-    backup_url = (settings.get("fsub_channel_link") or "").strip() or req_url
+    fsub_ch = next(
+        (ch for ch in channels if ch.get("role") == "force_join" and _channel_join_url(ch)),
+        None,
+    )
+    backup_url = (
+        (_channel_join_url(fsub_ch) if fsub_ch else None)
+        or (settings.get("fsub_channel_link") or "").strip()
+        or req_url
+    )
     site_name = (settings.get("site_name") or "AkMovieVerse").strip() or "AkMovieVerse"
+    backup_name = ((fsub_ch.get("title") or "").strip() if fsub_ch else "") or site_name
     footer_parts: list[str] = []
     if backup_url:
-        footer_parts.append(f"📢 Join Backup: [{site_name}]({backup_url})")
+        footer_parts.append(f"📢 Join Backup: [{backup_name}]({backup_url})")
     if web_url:
         footer_parts.append(f"🌐 [Browse Portal]({web_url})")
     footer = " • ".join(footer_parts)

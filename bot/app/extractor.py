@@ -96,6 +96,23 @@ def parse_telegram_link(link: str) -> tuple[str | int, int] | None:
     return None
 
 
+_PROMO_LINK_RE = re.compile(r"(?:https?://\S+|t\.me/\S+|@[A-Za-z0-9_]{2,})", re.IGNORECASE)
+
+
+def strip_promo_links(text: str | None) -> str | None:
+    """Remove Telegram/URL promo links and mentions from captions or filenames."""
+    if not text:
+        return None
+    cleaned_lines: list[str] = []
+    for line in text.splitlines():
+        cleaned = _PROMO_LINK_RE.sub("", line)
+        cleaned = re.sub(r"[ \t]{2,}", " ", cleaned).strip(" \t|-•")
+        if cleaned:
+            cleaned_lines.append(cleaned)
+    result = "\n".join(cleaned_lines).strip()
+    return result or None
+
+
 def extract_file_metadata(message: Any) -> dict[str, Any] | None:
     """Extract normalized media metadata from a Telegram message, or None if not indexable."""
     if not message or getattr(message, "empty", False):
@@ -118,7 +135,9 @@ def extract_file_metadata(message: Any) -> dict[str, Any] | None:
     if media is None:
         return _extract_direct_link_metadata(message)
 
-    file_name = getattr(media, "file_name", None) or default_name or f"file_{message.id}"
+    raw_file_name = getattr(media, "file_name", None) or default_name or f"file_{message.id}"
+    file_name = strip_promo_links(raw_file_name) or raw_file_name
+    cleaned_caption = strip_promo_links(getattr(message, "caption", None))
     mime_type = getattr(media, "mime_type", None)
     chat = getattr(message, "chat", None)
     msg_date = getattr(message, "date", None) or datetime.now(timezone.utc)
@@ -143,7 +162,7 @@ def extract_file_metadata(message: Any) -> dict[str, Any] | None:
         "file_size": getattr(media, "file_size", 0) or 0,
         "mime_type": mime_type,
         "category": categorize_file(file_name, mime_type),
-        "caption": getattr(message, "caption", None),
+        "caption": cleaned_caption,
         "message_date": msg_date,
     }
 
