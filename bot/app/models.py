@@ -125,8 +125,13 @@ class SettingsUpdateIn(BaseModel):
 class FileUpdateIn(BaseModel):
     hidden: bool | None = None
     pinned: bool | None = None
+    poster_url: str | None = Field(default=None, max_length=500)
     file_name: str | None = Field(default=None, min_length=1, max_length=255)
     category: FileCategory | None = None
+
+
+class BulkDeleteIn(BaseModel):
+    short_ids: list[str] = Field(..., min_length=1, max_length=500)
 
 
 class PremiumUserIn(BaseModel):

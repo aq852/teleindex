@@ -22,6 +22,7 @@ from app.models import (
     BackfillIn,
     BanUserIn,
     BroadcastIn,
+    BulkDeleteIn,
     ChannelIn,
     ChannelUpdateIn,
     FileUpdateIn,
@@ -684,18 +685,29 @@ def create_api_app(
         asyncio.create_task(_run())
         return {"started": True}
 
+    @app.post("/api/admin/files/bulk-delete", dependencies=[Depends(require_admin)])
+    async def admin_bulk_delete_by_ids(payload: BulkDeleteIn) -> dict[str, int]:
+        _cache_clear()
+        deleted = await db.delete_files_by_ids(payload.short_ids)
+        return {"deleted": deleted}
+
     @app.delete("/api/admin/files", dependencies=[Depends(require_admin)])
     async def admin_bulk_delete_files(
         chat_id: int | None = Query(default=None),
+        q: str | None = Query(default=None),
         confirm: str | None = Query(default=None),
     ) -> dict[str, int]:
+        _cache_clear()
+        if q and q.strip():
+            deleted = await db.delete_files_by_query(q.strip(), chat_id=chat_id)
+            return {"deleted": deleted}
         if chat_id is not None:
             deleted = await db.delete_files_by_channel(chat_id)
             return {"deleted": deleted}
         if confirm != "DELETE_ALL":
             raise HTTPException(
                 status_code=400,
-                detail="Pass confirm=DELETE_ALL or chat_id to bulk delete files",
+                detail="Pass confirm=DELETE_ALL, chat_id, or q to bulk delete files",
             )
         deleted = await db.delete_all_files()
         return {"deleted": deleted}

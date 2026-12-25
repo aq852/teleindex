@@ -32,7 +32,7 @@ import type { FileItem, PublicConfig, StatsResponse } from '../types';
 import { formatBytes } from '../utils/format';
 import { groupFilesByTime } from '../utils/timeGroup';
 import { groupFilesByTitle, type GroupedFileItem } from '../utils/titleGroup';
-import { getRecentViewedIds, getWatchlistIds, toggleWatchlistId } from '../utils/watchlist';
+import { getWatchlistIds, toggleWatchlistId } from '../utils/watchlist';
 
 const CATEGORIES = [
   { id: 'all', label: 'All' },
@@ -99,11 +99,7 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   );
   const [isVip, setIsVip] = useState(false);
   const [watchlistIds, setWatchlistIds] = useState<string[]>(() => getWatchlistIds());
-  const [recentViewedIds] = useState<string[]>(() => getRecentViewedIds());
-  const myListIds = useMemo(
-    () => Array.from(new Set([...watchlistIds, ...recentViewedIds])),
-    [watchlistIds, recentViewedIds]
-  );
+  const myListIds = watchlistIds;
   const [searchFocused, setSearchFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
     try {

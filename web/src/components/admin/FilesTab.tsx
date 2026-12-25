@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, Pin, ShieldAlert, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Image as ImageIcon, Pin, ShieldAlert, Trash2 } from 'lucide-react';
 import {
   adminBulkDeleteFiles,
+  adminBulkDeleteFilesByIds,
   adminDeleteFile,
+  adminDeleteFilesByQuery,
   adminListChannels,
   adminListFiles,
   adminUpdateFile,
@@ -17,6 +19,7 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
   const [q, setQ] = useState('');
   const [channels, setChannels] = useState<ChannelItem[]>([]);
   const [selectedChannel, setSelectedChannel] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [statusMsg, setStatusMsg] = useState('');
 
   const load = () => {
@@ -28,6 +31,7 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
     }).then((res) => {
       setFiles(res.items);
       setTotal(res.total);
+      setSelectedIds([]);
     });
   };
 
@@ -92,6 +96,46 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
               </option>
             ))}
           </select>
+          {q.trim() && (
+            <button
+              onClick={async () => {
+                if (
+                  !window.confirm(
+                    `Delete ALL ${total} file(s) matching "${q.trim()}"? This cannot be undone!`
+                  )
+                )
+                  return;
+                const res = await adminDeleteFilesByQuery(
+                  adminKey,
+                  q.trim(),
+                  selectedChannel ? Number(selectedChannel) : undefined
+                );
+                setStatusMsg(`Deleted ${res.deleted} matching file(s).`);
+                load();
+              }}
+              className="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/25"
+            >
+              Delete All Matching ({total})
+            </button>
+          )}
+          {selectedIds.length > 0 && (
+            <button
+              onClick={async () => {
+                if (
+                  !window.confirm(
+                    `Delete ${selectedIds.length} selected file(s)?`
+                  )
+                )
+                  return;
+                const res = await adminBulkDeleteFilesByIds(adminKey, selectedIds);
+                setStatusMsg(`Deleted ${res.deleted} selected file(s).`);
+                load();
+              }}
+              className="rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-500"
+            >
+              Delete Selected ({selectedIds.length})
+            </button>
+          )}
           <button
             onClick={handleDeleteChannel}
             disabled={!selectedChannel}
@@ -110,13 +154,40 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
 
       {statusMsg && <p className="text-xs text-emerald-400">{statusMsg}</p>}
 
+      {files.length > 0 && (
+        <label className="inline-flex items-center gap-2 text-xs text-slate-400">
+          <input
+            type="checkbox"
+            checked={files.length > 0 && selectedIds.length === files.length}
+            onChange={(e) =>
+              setSelectedIds(e.target.checked ? files.map((f) => f.short_id) : [])
+            }
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          Select all on this page ({files.length})
+        </label>
+      )}
+
       <div className="space-y-2">
         {files.map((f) => (
           <div
             key={f.short_id}
             className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-3"
           >
-            <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-3">
+              <input
+                type="checkbox"
+                checked={selectedIds.includes(f.short_id)}
+                onChange={(e) =>
+                  setSelectedIds((prev) =>
+                    e.target.checked
+                      ? [...prev, f.short_id]
+                      : prev.filter((id) => id !== f.short_id)
+                  )
+                }
+                className="shrink-0 rounded border-slate-600 bg-slate-900"
+              />
+              <div className="min-w-0">
               <p className="truncate text-sm font-medium text-slate-100">
                 {f.file_name}{' '}
                 {f.hidden && (
@@ -133,8 +204,27 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
               <p className="text-xs text-slate-400">
                 {formatBytes(f.file_size)} • {f.clicks} clicks • {f.short_id}
               </p>
+              </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                onClick={async () => {
+                  const nextUrl = window.prompt(
+                    'Enter new Poster Image URL (leave empty to clear):',
+                    f.poster_url || ''
+                  );
+                  if (nextUrl === null) return;
+                  await adminUpdateFile(adminKey, f.short_id, {
+                    poster_url: nextUrl.trim(),
+                  });
+                  setStatusMsg(`Updated poster for ${f.short_id}.`);
+                  load();
+                }}
+                title="Edit Poster URL"
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-sky-400"
+              >
+                <ImageIcon className="h-4 w-4" />
+              </button>
               <button
                 onClick={() =>
                   adminUpdateFile(adminKey, f.short_id, {

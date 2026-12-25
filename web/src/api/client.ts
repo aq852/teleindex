@@ -291,7 +291,13 @@ export function adminListFiles(
 export function adminUpdateFile(
   adminKey: string,
   shortId: string,
-  payload: { hidden?: boolean; pinned?: boolean; file_name?: string; category?: string }
+  payload: {
+    hidden?: boolean;
+    pinned?: boolean;
+    poster_url?: string;
+    file_name?: string;
+    category?: string;
+  }
 ): Promise<FileItem> {
   return request(`/api/admin/files/${shortId}`, {
     method: 'PATCH',
@@ -305,6 +311,30 @@ export function adminDeleteFile(
   shortId: string
 ): Promise<{ deleted: boolean }> {
   return request(`/api/admin/files/${shortId}`, {
+    method: 'DELETE',
+    headers: adminHeaders(adminKey),
+  });
+}
+
+export function adminBulkDeleteFilesByIds(
+  adminKey: string,
+  shortIds: string[]
+): Promise<{ deleted: number }> {
+  return request('/api/admin/files/bulk-delete', {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+    body: JSON.stringify({ short_ids: shortIds }),
+  });
+}
+
+export function adminDeleteFilesByQuery(
+  adminKey: string,
+  q: string,
+  chatId?: number
+): Promise<{ deleted: number }> {
+  const qs = new URLSearchParams({ q });
+  if (chatId !== undefined) qs.set('chat_id', String(chatId));
+  return request(`/api/admin/files?${qs.toString()}`, {
     method: 'DELETE',
     headers: adminHeaders(adminKey),
   });

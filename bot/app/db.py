@@ -381,6 +381,41 @@ class Database:
         )
         return sum(res.deleted_count for res in results)
 
+    async def delete_files_by_ids(self, short_ids: list[str]) -> int:
+        if not short_ids:
+            return 0
+        results = await asyncio.gather(
+            *[
+                col.delete_many({"short_id": {"$in": short_ids}})
+                for col in self.file_collections
+            ]
+        )
+        return sum(res.deleted_count for res in results)
+
+    async def delete_files_by_query(
+        self, q: str, chat_id: int | None = None
+    ) -> int:
+        tokens = [re.escape(t) for t in q.strip().split() if t]
+        if not tokens:
+            return 0
+        query: dict[str, Any] = {
+            "$and": [
+                {
+                    "$or": [
+                        {"file_name": {"$regex": tok, "$options": "i"}},
+                        {"caption": {"$regex": tok, "$options": "i"}},
+                    ]
+                }
+                for tok in tokens
+            ]
+        }
+        if chat_id is not None:
+            query["chat_id"] = chat_id
+        results = await asyncio.gather(
+            *[col.delete_many(query) for col in self.file_collections]
+        )
+        return sum(res.deleted_count for res in results)
+
     async def get_stats(self) -> dict[str, Any]:
         public_filter = {"hidden": {"$ne": True}, "category": {"$ne": "adult"}}
         counts = await asyncio.gather(

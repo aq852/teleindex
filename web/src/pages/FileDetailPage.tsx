@@ -559,6 +559,27 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                       );
                     })}
                   </div>
+                  {ep.items.some((v) => v.direct_links && v.direct_links.length > 0) && (
+                    <div className="grid grid-cols-1 gap-2 border-t border-slate-200 pt-2.5 dark:border-zinc-800 sm:grid-cols-2">
+                      {ep.items.flatMap((v) =>
+                        (v.direct_links || []).map((dl, idx) => (
+                          <a
+                            key={`${v.short_id}-${dl.url}-${idx}`}
+                            href={dl.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/20"
+                          >
+                            <span className="flex items-center gap-1.5 truncate">
+                              <Link2 className="h-3.5 w-3.5 shrink-0" />
+                              {dl.label} {dl.size ? `(${dl.size})` : ''}
+                            </span>
+                            <ExternalLink className="h-3 w-3 shrink-0" />
+                          </a>
+                        ))
+                      )}
+                    </div>
+                  )}
                   {ep.items.some((v) => v.short_id === previewShortId) && previewShortId && (
                     <div className="overflow-hidden rounded-xl border border-zinc-800 bg-black">
                       <video
