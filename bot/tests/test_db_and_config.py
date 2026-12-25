@@ -228,3 +228,87 @@ async def test_multi_word_smart_search():
     items, total = await db.list_files(page=1, limit=10, q="suicide 2021 hindi")
     assert total == 1
     assert items[0]["short_id"] == sid
+
+
+@pytest.mark.asyncio
+async def test_duplicate_scanner_and_skip_duplicates():
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_dups"])
+    await db.ensure_indexes()
+    now = datetime.now(timezone.utc)
+
+    # Exact duplicate (same file_unique_id across 2 channels)
+    await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 1,
+            "file_id": "fa1",
+            "file_unique_id": "same_uid",
+            "file_name": "Movie.2026.1080p.mkv",
+            "file_size": 5000,
+            "category": "video",
+            "message_date": now - timedelta(hours=2),
+        }
+    )
+    await db.upsert_file(
+        {
+            "chat_id": -1002,
+            "message_id": 2,
+            "file_id": "fa2",
+            "file_unique_id": "same_uid",
+            "file_name": "Movie.2026.1080p.mkv",
+            "file_size": 5000,
+            "category": "video",
+            "message_date": now,
+        }
+    )
+    # Name + Size duplicate (different file_unique_id)
+    await db.upsert_file(
+        {
+            "chat_id": -1003,
+            "message_id": 3,
+            "file_id": "fb1",
+            "file_unique_id": "diff_uid_1",
+            "file_name": "Other.Movie.720p.mkv",
+            "file_size": 7777,
+            "category": "video",
+            "message_date": now - timedelta(hours=1),
+        }
+    )
+    await db.upsert_file(
+        {
+            "chat_id": -1004,
+            "message_id": 4,
+            "file_id": "fb2",
+            "file_unique_id": "diff_uid_2",
+            "file_name": "Other Movie 720p.mp4",
+            "file_size": 7777,
+            "category": "video",
+            "message_date": now,
+        }
+    )
+
+    exact = await db.scan_duplicates(mode="exact", keep="newest")
+    assert exact["total_groups"] == 1
+    assert exact["total_duplicates"] == 1
+    assert exact["recoverable_bytes"] == 5000
+
+    name_sz = await db.scan_duplicates(mode="name_size", keep="newest")
+    assert name_sz["total_groups"] == 2
+    assert name_sz["total_duplicates"] == 2
+
+    # Enable skip_duplicates -> same file_unique_id should NOT create a new record
+    await db.update_global_settings({"skip_duplicates": True})
+    _, created = await db.upsert_file(
+        {
+            "chat_id": -1005,
+            "message_id": 5,
+            "file_id": "fa3",
+            "file_unique_id": "same_uid",
+            "file_name": "Movie.2026.1080p.mkv",
+            "file_size": 5000,
+            "category": "video",
+            "message_date": now,
+        }
+    )
+    assert created is False

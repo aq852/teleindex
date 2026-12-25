@@ -100,6 +100,7 @@ export interface PublicConfig {
   main_shorteners?: { url: string; api_key: string }[];
   bot_notice_enabled?: boolean;
   bot_notice_text?: string;
+  skip_duplicates?: boolean;
   full_season_enabled?: boolean;
   full_season_vip_only?: boolean;
 }

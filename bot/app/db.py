@@ -159,6 +159,20 @@ class Database:
                 )
                 return short_id, False
 
+        fuid = (doc.get("file_unique_id") or "").strip()
+        if fuid:
+            gs = await self.get_global_settings()
+            if gs.get("skip_duplicates"):
+                dup_hits = await asyncio.gather(
+                    *[
+                        col.find_one({"file_unique_id": fuid}, {"short_id": 1})
+                        for col in self.file_collections
+                    ]
+                )
+                for hit in dup_hits:
+                    if hit and hit.get("short_id"):
+                        return hit["short_id"], False
+
         target_col = await self._pick_write_collection()
         short_id = secrets.token_urlsafe(6).replace("-", "x").replace("_", "y")
         payload = {
@@ -773,6 +787,7 @@ class Database:
                     "main_shortener_stats": {},
                     "bot_notice_enabled": False,
                     "bot_notice_text": "",
+                    "skip_duplicates": False,
                     "clean_words": "",
                     "hidden_categories": [],
                 }
@@ -834,6 +849,7 @@ class Database:
         doc.setdefault("main_shortener_stats", {})
         doc.setdefault("bot_notice_enabled", False)
         doc.setdefault("bot_notice_text", "")
+        doc.setdefault("skip_duplicates", False)
         doc.setdefault("adult_backup_pin", "")
         doc.setdefault("clean_words", "")
         doc.setdefault("hidden_categories", [])
@@ -1257,3 +1273,80 @@ class Database:
                     )
                     imported_channels += 1
         return {"settings": imported_settings, "channels": imported_channels}
+
+    async def scan_duplicates(
+        self, mode: str = "exact", keep: str = "newest", limit: int = 100
+    ) -> dict[str, Any]:
+        """Scan all shards for duplicate files by file_unique_id or (clean_name + file_size)."""
+        projection = {
+            "_id": 0,
+            "short_id": 1,
+            "file_name": 1,
+            "file_size": 1,
+            "file_unique_id": 1,
+            "chat_id": 1,
+            "channel_title": 1,
+            "clicks": 1,
+            "message_date": 1,
+            "category": 1,
+        }
+        shard_docs = await asyncio.gather(
+            *[col.find({}, projection).to_list(length=50000) for col in self.file_collections]
+        )
+        all_docs = [d for sub in shard_docs for d in sub]
+
+        buckets: dict[Any, list[dict[str, Any]]] = {}
+        for d in all_docs:
+            if mode == "name_size":
+                sz = int(d.get("file_size") or 0)
+                if sz <= 0:
+                    continue
+                norm = re.sub(r"\.[a-z0-9]{2,5}$", "", (d.get("file_name") or "").lower())
+                norm = re.sub(r"[^a-z0-9]+", " ", norm).strip()
+                if len(norm) < 3:
+                    continue
+                key: Any = (norm, sz)
+            else:
+                fuid = (d.get("file_unique_id") or "").strip()
+                if not fuid:
+                    continue
+                key = fuid
+            buckets.setdefault(key, []).append(d)
+
+        def _sort_key(item: dict[str, Any]) -> tuple[Any, ...]:
+            dt = item.get("message_date") or datetime.min.replace(tzinfo=timezone.utc)
+            clicks = int(item.get("clicks") or 0)
+            if keep == "most_clicked":
+                return (clicks, dt)
+            return (dt,)
+
+        reverse = keep != "oldest"
+        groups: list[dict[str, Any]] = []
+        total_duplicates = 0
+        recoverable_bytes = 0
+
+        for key, items in buckets.items():
+            if len(items) < 2:
+                continue
+            ordered = sorted(items, key=_sort_key, reverse=reverse)
+            kept = ordered[0]
+            dups = ordered[1:]
+            total_duplicates += len(dups)
+            recoverable_bytes += sum(int(x.get("file_size") or 0) for x in dups)
+            if len(groups) < limit:
+                groups.append(
+                    {
+                        "key": str(key),
+                        "keep": kept,
+                        "duplicates": dups,
+                    }
+                )
+
+        return {
+            "mode": mode,
+            "keep": keep,
+            "total_groups": sum(1 for v in buckets.values() if len(v) >= 2),
+            "total_duplicates": total_duplicates,
+            "recoverable_bytes": recoverable_bytes,
+            "groups": groups,
+        }

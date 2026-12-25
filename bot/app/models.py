@@ -132,6 +132,7 @@ class SettingsUpdateIn(BaseModel):
     main_shorteners: list[MainShortenerIn] | None = None
     bot_notice_enabled: bool | None = None
     bot_notice_text: str | None = Field(default=None, max_length=1000)
+    skip_duplicates: bool | None = None
     clean_words: str | None = Field(default=None, max_length=1000)
     hidden_categories: list[str] | None = None
 

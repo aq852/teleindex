@@ -793,6 +793,14 @@ def create_api_app(
         asyncio.create_task(_run())
         return {"started": True}
 
+    @app.get("/api/admin/duplicates", dependencies=[Depends(require_admin)])
+    async def admin_scan_duplicates(
+        mode: str = Query(default="exact", pattern="^(exact|name_size)$"),
+        keep: str = Query(default="newest", pattern="^(newest|oldest|most_clicked)$"),
+        limit: int = Query(default=100, ge=1, le=500),
+    ) -> dict[str, Any]:
+        return await db.scan_duplicates(mode=mode, keep=keep, limit=limit)
+
     @app.post("/api/admin/files/bulk-delete", dependencies=[Depends(require_admin)])
     async def admin_bulk_delete_by_ids(payload: BulkDeleteIn) -> dict[str, int]:
         _cache_clear()

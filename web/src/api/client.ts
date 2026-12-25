@@ -223,6 +223,7 @@ export function adminUpdateSettings(
     main_shorteners?: { url: string; api_key: string }[];
     bot_notice_enabled?: boolean;
     bot_notice_text?: string;
+    skip_duplicates?: boolean;
     full_season_enabled?: boolean;
     full_season_vip_only?: boolean;
     adult_backup_pin?: string;
@@ -625,5 +626,41 @@ export function adminImportConfig(
     method: 'POST',
     headers: adminHeaders(adminKey),
     body: JSON.stringify(data),
+  });
+}
+
+export interface DuplicateScanGroup {
+  key: string;
+  keep: {
+    short_id: string;
+    file_name: string;
+    file_size: number;
+    channel_title?: string | null;
+    clicks?: number;
+  };
+  duplicates: Array<{
+    short_id: string;
+    file_name: string;
+    file_size: number;
+    channel_title?: string | null;
+    clicks?: number;
+  }>;
+}
+
+export function adminScanDuplicates(
+  adminKey: string,
+  mode: 'exact' | 'name_size' = 'exact',
+  keep: 'newest' | 'oldest' | 'most_clicked' = 'newest'
+): Promise<{
+  mode: string;
+  keep: string;
+  total_groups: number;
+  total_duplicates: number;
+  recoverable_bytes: number;
+  groups: DuplicateScanGroup[];
+}> {
+  const qs = new URLSearchParams({ mode, keep });
+  return request(`/api/admin/duplicates?${qs.toString()}`, {
+    headers: adminHeaders(adminKey),
   });
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, Film, Image as ImageIcon, Pin, ShieldAlert, Trash2 } from 'lucide-react';
+import { Copy, Eye, EyeOff, Film, Image as ImageIcon, Pin, ShieldAlert, Trash2 } from 'lucide-react';
 import {
   adminBulkDeleteFiles,
   adminBulkDeleteFilesByIds,
@@ -7,8 +7,10 @@ import {
   adminDeleteFilesByQuery,
   adminListChannels,
   adminListFiles,
+  adminScanDuplicates,
   adminUpdateFile,
   resolveMediaUrl,
+  type DuplicateScanGroup,
 } from '../../api/client';
 import type { ChannelItem, FileItem } from '../../types';
 import { formatBytes } from '../../utils/format';
@@ -23,6 +25,16 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
   const [quickFilter, setQuickFilter] = useState<'all' | 'pinned' | 'hidden' | 'no_poster' | 'adult' | 'direct_link'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [statusMsg, setStatusMsg] = useState('');
+  const [dupOpen, setDupOpen] = useState(false);
+  const [dupMode, setDupMode] = useState<'exact' | 'name_size'>('exact');
+  const [dupKeep, setDupKeep] = useState<'newest' | 'oldest' | 'most_clicked'>('newest');
+  const [dupLoading, setDupLoading] = useState(false);
+  const [dupResult, setDupResult] = useState<{
+    total_groups: number;
+    total_duplicates: number;
+    recoverable_bytes: number;
+    groups: DuplicateScanGroup[];
+  } | null>(null);
 
   const load = () => {
     adminListFiles(adminKey, {
@@ -160,8 +172,140 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
           >
             Delete All Files
           </button>
+          <button
+            type="button"
+            onClick={() => setDupOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            Duplicate Scanner
+          </button>
         </div>
       </div>
+
+      {dupOpen && (
+        <div className="space-y-3 rounded-2xl border border-cyan-500/30 bg-zinc-900/80 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-white">Duplicate File Scanner</h3>
+              <p className="text-[11px] text-zinc-400">
+                1 original copy stays safe in every group; only extra duplicates are removed.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={dupMode}
+                onChange={(e) => setDupMode(e.target.value as 'exact' | 'name_size')}
+                className="rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 outline-none"
+              >
+                <option value="exact">Exact (Telegram File ID)</option>
+                <option value="name_size">Name + Size Match</option>
+              </select>
+              <select
+                value={dupKeep}
+                onChange={(e) =>
+                  setDupKeep(e.target.value as 'newest' | 'oldest' | 'most_clicked')
+                }
+                className="rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 outline-none"
+              >
+                <option value="newest">Keep Newest</option>
+                <option value="oldest">Keep Oldest</option>
+                <option value="most_clicked">Keep Most Clicked</option>
+              </select>
+              <button
+                type="button"
+                disabled={dupLoading}
+                onClick={async () => {
+                  setDupLoading(true);
+                  try {
+                    const res = await adminScanDuplicates(adminKey, dupMode, dupKeep);
+                    setDupResult(res);
+                  } finally {
+                    setDupLoading(false);
+                  }
+                }}
+                className="rounded-xl bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-cyan-500 disabled:opacity-50"
+              >
+                {dupLoading ? 'Scanning...' : 'Scan Now'}
+              </button>
+            </div>
+          </div>
+
+          {dupResult && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3.5 py-2.5 text-xs">
+                <span className="text-zinc-200">
+                  Found <strong>{dupResult.total_groups}</strong> group(s) •{' '}
+                  <strong className="text-rose-400">{dupResult.total_duplicates}</strong> duplicate
+                  file(s) •{' '}
+                  <strong className="text-emerald-400">
+                    {formatBytes(dupResult.recoverable_bytes)}
+                  </strong>{' '}
+                  recoverable
+                </span>
+                {dupResult.total_duplicates > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ids = dupResult.groups.flatMap((g) =>
+                        g.duplicates.map((d) => d.short_id)
+                      );
+                      if (
+                        !ids.length ||
+                        !window.confirm(
+                          `Delete ${ids.length} duplicate file(s)? Original copy of each group will be kept.`
+                        )
+                      )
+                        return;
+                      const res = await adminBulkDeleteFilesByIds(adminKey, ids);
+                      setStatusMsg(`Deleted ${res.deleted} duplicate file(s).`);
+                      const refreshed = await adminScanDuplicates(adminKey, dupMode, dupKeep);
+                      setDupResult(refreshed);
+                      load();
+                    }}
+                    className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+                  >
+                    Delete All Duplicates ({dupResult.total_duplicates})
+                  </button>
+                )}
+              </div>
+
+              {dupResult.groups.length > 0 && (
+                <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                  {dupResult.groups.map((g) => (
+                    <div
+                      key={g.key}
+                      className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 text-xs space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-semibold text-emerald-400">
+                          KEEP: {g.keep.file_name}
+                        </span>
+                        <span className="shrink-0 text-[11px] text-zinc-400">
+                          {formatBytes(g.keep.file_size)} • {g.keep.clicks ?? 0} clicks
+                        </span>
+                      </div>
+                      {g.duplicates.map((d) => (
+                        <div
+                          key={d.short_id}
+                          className="flex items-center justify-between gap-2 pl-3 text-[11px] text-rose-300"
+                        >
+                          <span className="truncate">
+                            DUP: {d.file_name} ({d.channel_title || d.short_id})
+                          </span>
+                          <span className="shrink-0 text-zinc-500">
+                            {formatBytes(d.file_size)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {statusMsg && <p className="text-xs text-emerald-400">{statusMsg}</p>}
 

@@ -32,6 +32,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [digestStatus, setDigestStatus] = useState('');
   const [botNoticeEnabled, setBotNoticeEnabled] = useState(false);
   const [botNoticeText, setBotNoticeText] = useState('');
+  const [skipDuplicates, setSkipDuplicates] = useState(false);
   const [backupMsg, setBackupMsg] = useState('');
   const [shortenerEnabled, setShortenerEnabled] = useState(false);
   const [shortenerUrl, setShortenerUrl] = useState('');
@@ -120,6 +121,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setHiddenCategories(cfg.hidden_categories || []);
       setBotNoticeEnabled(Boolean(cfg.bot_notice_enabled));
       setBotNoticeText(cfg.bot_notice_text || '');
+      setSkipDuplicates(Boolean(cfg.skip_duplicates));
       setPremiumChannelEnabled(Boolean(cfg.premium_channel_enabled));
       setPremiumUrl(cfg.premium_url || '');
     });
@@ -176,6 +178,7 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       main_shorteners: mainShorteners.filter((s) => s.url.trim() && s.api_key.trim()),
       bot_notice_enabled: botNoticeEnabled,
       bot_notice_text: botNoticeText,
+      skip_duplicates: skipDuplicates,
       stream_enabled: streamEnabled,
       maintenance_mode: maintenanceMode,
       maintenance_message: maintenanceMessage,
@@ -567,6 +570,15 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
             className="rounded border-slate-600 bg-slate-900"
           />
           Enable In-Browser Video Streaming (Watch / Preview button — keep OFF on free tier if slow)
+        </label>
+        <label className="mt-2 flex items-center gap-2 text-xs font-medium text-cyan-300">
+          <input
+            type="checkbox"
+            checked={skipDuplicates}
+            onChange={(e) => setSkipDuplicates(e.target.checked)}
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          Skip Duplicate Files on Index (auto-skip matching Telegram file_unique_id)
         </label>
       </div>
       <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
