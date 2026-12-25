@@ -1291,7 +1291,7 @@ class Database:
             "category": 1,
         }
         shard_docs = await asyncio.gather(
-            *[col.find({}, projection).to_list(length=50000) for col in self.file_collections]
+            *[col.find({}, projection).to_list(length=200000) for col in self.file_collections]
         )
         all_docs = [d for sub in shard_docs for d in sub]
 
@@ -1322,6 +1322,7 @@ class Database:
 
         reverse = keep != "oldest"
         groups: list[dict[str, Any]] = []
+        all_dup_ids: list[str] = []
         total_duplicates = 0
         recoverable_bytes = 0
 
@@ -1333,7 +1334,8 @@ class Database:
             dups = ordered[1:]
             total_duplicates += len(dups)
             recoverable_bytes += sum(int(x.get("file_size") or 0) for x in dups)
-            if len(groups) < limit:
+            all_dup_ids.extend(d["short_id"] for d in dups if d.get("short_id"))
+            if limit <= 0 or len(groups) < limit:
                 groups.append(
                     {
                         "key": str(key),
@@ -1348,5 +1350,19 @@ class Database:
             "total_groups": sum(1 for v in buckets.values() if len(v) >= 2),
             "total_duplicates": total_duplicates,
             "recoverable_bytes": recoverable_bytes,
+            "duplicate_ids": all_dup_ids if limit <= 0 else [],
             "groups": groups,
+        }
+
+    async def clean_all_duplicates(
+        self, mode: str = "exact", keep: str = "newest"
+    ) -> dict[str, int]:
+        """Delete ALL duplicate files across all shards, keeping 1 copy per group."""
+        scan = await self.scan_duplicates(mode=mode, keep=keep, limit=0)
+        dup_ids: list[str] = scan.get("duplicate_ids") or []
+        deleted = await self.delete_files_by_ids(dup_ids) if dup_ids else 0
+        return {
+            "deleted": deleted,
+            "total_groups": int(scan.get("total_groups") or 0),
+            "recoverable_bytes": int(scan.get("recoverable_bytes") or 0),
         }

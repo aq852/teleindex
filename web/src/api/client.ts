@@ -664,3 +664,15 @@ export function adminScanDuplicates(
     headers: adminHeaders(adminKey),
   });
 }
+
+export function adminCleanAllDuplicates(
+  adminKey: string,
+  mode: 'exact' | 'name_size' = 'exact',
+  keep: 'newest' | 'oldest' | 'most_clicked' = 'newest'
+): Promise<{ deleted: number; total_groups: number; recoverable_bytes: number }> {
+  const qs = new URLSearchParams({ mode, keep });
+  return request(`/api/admin/duplicates/clean?${qs.toString()}`, {
+    method: 'POST',
+    headers: adminHeaders(adminKey),
+  });
+}

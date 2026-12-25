@@ -801,6 +801,14 @@ def create_api_app(
     ) -> dict[str, Any]:
         return await db.scan_duplicates(mode=mode, keep=keep, limit=limit)
 
+    @app.post("/api/admin/duplicates/clean", dependencies=[Depends(require_admin)])
+    async def admin_clean_all_duplicates(
+        mode: str = Query(default="exact", pattern="^(exact|name_size)$"),
+        keep: str = Query(default="newest", pattern="^(newest|oldest|most_clicked)$"),
+    ) -> dict[str, int]:
+        _cache_clear()
+        return await db.clean_all_duplicates(mode=mode, keep=keep)
+
     @app.post("/api/admin/files/bulk-delete", dependencies=[Depends(require_admin)])
     async def admin_bulk_delete_by_ids(payload: BulkDeleteIn) -> dict[str, int]:
         _cache_clear()

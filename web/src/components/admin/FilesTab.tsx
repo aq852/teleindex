@@ -3,6 +3,7 @@ import { Copy, Eye, EyeOff, Film, Image as ImageIcon, Pin, ShieldAlert, Trash2 }
 import {
   adminBulkDeleteFiles,
   adminBulkDeleteFilesByIds,
+  adminCleanAllDuplicates,
   adminDeleteFile,
   adminDeleteFilesByQuery,
   adminListChannels,
@@ -246,26 +247,28 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
                 {dupResult.total_duplicates > 0 && (
                   <button
                     type="button"
+                    disabled={dupLoading}
                     onClick={async () => {
-                      const ids = dupResult.groups.flatMap((g) =>
-                        g.duplicates.map((d) => d.short_id)
-                      );
                       if (
-                        !ids.length ||
                         !window.confirm(
-                          `Delete ${ids.length} duplicate file(s)? Original copy of each group will be kept.`
+                          `Delete ALL ${dupResult.total_duplicates} duplicate file(s) from database? Original copy of every group will be kept safe (Telegram channel is untouched).`
                         )
                       )
                         return;
-                      const res = await adminBulkDeleteFilesByIds(adminKey, ids);
-                      setStatusMsg(`Deleted ${res.deleted} duplicate file(s).`);
-                      const refreshed = await adminScanDuplicates(adminKey, dupMode, dupKeep);
-                      setDupResult(refreshed);
-                      load();
+                      setDupLoading(true);
+                      try {
+                        const res = await adminCleanAllDuplicates(adminKey, dupMode, dupKeep);
+                        setStatusMsg(`Deleted ALL ${res.deleted} duplicate file(s)!`);
+                        const refreshed = await adminScanDuplicates(adminKey, dupMode, dupKeep);
+                        setDupResult(refreshed);
+                        load();
+                      } finally {
+                        setDupLoading(false);
+                      }
                     }}
-                    className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+                    className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
                   >
-                    Delete All Duplicates ({dupResult.total_duplicates})
+                    {dupLoading ? 'Deleting...' : `Delete All Duplicates (${dupResult.total_duplicates})`}
                   </button>
                 )}
               </div>
