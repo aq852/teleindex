@@ -113,7 +113,7 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
         } catch {
           // fallback to single item
         }
-        if (active) {
+        if (active && !hasInitial) {
           setGroup({
             groupKey: parsed.groupKey,
             cleanTitle: parsed.cleanTitle,
