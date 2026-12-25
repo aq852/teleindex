@@ -143,6 +143,78 @@ async def sync_bot_commands(client: Any, admin_ids: set[int] | None = None) -> N
             logger.debug("Could not set admin commands for %s: %s", uid, exc)
 
 
+async def check_bot_verification(
+    client: Any,
+    db: Database,
+    user_id: int,
+    reply_target: int,
+    admin_ids: set[int] | None = None,
+    is_adult_bot: bool = False,
+) -> bool:
+    """Require one-time shortener verification before delivery or search (isolated per bot)."""
+    if admin_ids and user_id in admin_ids:
+        return True
+    if await db.is_premium_user(user_id):
+        return True
+    if is_adult_bot:
+        if await db.is_adult_bot_verified(user_id):
+            return True
+    else:
+        if await db.is_main_bot_verified(user_id):
+            return True
+
+    gs = await db.get_global_settings()
+    enabled = (
+        bool(gs.get("adult_bot_verifier_enabled", True))
+        if is_adult_bot
+        else bool(gs.get("main_bot_verifier_enabled", False))
+    )
+    if not enabled:
+        return True
+
+    hours = int(
+        gs.get("adult_unlock_hours", 12)
+        if is_adult_bot
+        else gs.get("main_unlock_hours", 12)
+    )
+    me = await client.get_me()
+    bot_user = (getattr(me, "username", None) or "").lstrip("@")
+    if not bot_user:
+        return True
+
+    scope = "adult_bot" if is_adult_bot else "main_bot"
+    prefix = "averify_" if is_adult_bot else "mverify_"
+    token = await db.create_season_token(user_id, scope, 0, ttl_minutes=15)
+    target_url = f"https://t.me/{bot_user}?start={prefix}{token}"
+    verify_url = target_url
+
+    if is_adult_bot:
+        if gs.get("shortener_url") and gs.get("shortener_api_key"):
+            short = await _shorten_url(gs["shortener_url"], gs["shortener_api_key"], target_url)
+            if short:
+                verify_url = short
+    else:
+        pool = await db.get_round_robin_main_shorteners()
+        for entry in pool:
+            short = await _shorten_url(entry["url"], entry["api_key"], target_url)
+            if short:
+                verify_url = short
+                break
+
+    kb = [[InlineKeyboardButton(f"🔓 Verify Now ({hours}h Unlock)", url=verify_url)]]
+    prem_url = (gs.get("premium_url") or "").strip()
+    if prem_url:
+        kb.append([InlineKeyboardButton("👑 Get VIP (No Verification)", url=prem_url)])
+    title = "🔞 **Verification Required**" if is_adult_bot else "🔐 **Verification Required**"
+    label = "18+ bot files & search" if is_adult_bot else "Movies & Files"
+    await client.send_message(
+        reply_target,
+        f"{title}\n\nVerify once to unlock {label} for **{hours} hours**, or upgrade to **VIP** for instant access!",
+        reply_markup=InlineKeyboardMarkup(kb),
+    )
+    return False
+
+
 async def check_adult_bot_verification(
     client: Any,
     db: Database,
@@ -150,40 +222,10 @@ async def check_adult_bot_verification(
     reply_target: int,
     admin_ids: set[int] | None = None,
 ) -> bool:
-    """Require one-time shortener verification on the 18+ bot before delivery or search."""
-    if admin_ids and user_id in admin_ids:
-        return True
-    if await db.is_premium_user(user_id):
-        return True
-    if await db.is_adult_bot_verified(user_id):
-        return True
-
-    gs = await db.get_global_settings()
-    if not gs.get("adult_bot_verifier_enabled", True):
-        return True
-    hours = int(gs.get("adult_unlock_hours", 12))
-    me = await client.get_me()
-    bot_user = (getattr(me, "username", None) or "").lstrip("@")
-    if not bot_user:
-        return True
-    token = await db.create_season_token(user_id, "adult_bot", 0, ttl_minutes=15)
-    target_url = f"https://t.me/{bot_user}?start=averify_{token}"
-    verify_url = target_url
-    if gs.get("shortener_url") and gs.get("shortener_api_key"):
-        short = await _shorten_url(gs["shortener_url"], gs["shortener_api_key"], target_url)
-        if short:
-            verify_url = short
-
-    kb = [[InlineKeyboardButton(f"🔓 Verify Now ({hours}h Unlock)", url=verify_url)]]
-    prem_url = (gs.get("premium_url") or "").strip()
-    if prem_url:
-        kb.append([InlineKeyboardButton("👑 Get VIP (No Verification)", url=prem_url)])
-    await client.send_message(
-        reply_target,
-        f"🔞 **Verification Required**\n\nVerify once to unlock 18+ bot files & search for **{hours} hours**, or upgrade to **VIP** for instant access!",
-        reply_markup=InlineKeyboardMarkup(kb),
+    """Backward-compatible wrapper for 18+ bot verification."""
+    return await check_bot_verification(
+        client, db, user_id, reply_target, admin_ids=admin_ids, is_adult_bot=True
     )
-    return False
 
 
 async def check_user_access(
@@ -856,8 +898,13 @@ def register_handlers(
                 client, db, message.from_user.id, message.chat.id, settings.admin_id_set
             ):
                 return
-            if is_adult_bot and not await check_adult_bot_verification(
-                client, db, message.from_user.id, message.chat.id, settings.admin_id_set
+            if not await check_bot_verification(
+                client,
+                db,
+                message.from_user.id,
+                message.chat.id,
+                settings.admin_id_set,
+                is_adult_bot=is_adult_bot,
             ):
                 return
         query = (message.text or "").strip()
@@ -884,6 +931,21 @@ def register_handlers(
             ):
                 return
         parts = (message.text or "").split(maxsplit=1)
+        if len(parts) == 2 and parts[1].startswith("mverify_"):
+            token = parts[1][8:].strip()
+            tok = await db.consume_season_token(token, message.from_user.id)
+            if not tok:
+                await message.reply_text(
+                    "Verification link expired or already used. Please try again."
+                )
+                return
+            gs = await db.get_global_settings()
+            hours = int(gs.get("main_unlock_hours", 12))
+            await db.set_main_bot_verified(message.from_user.id, hours=hours)
+            await message.reply_text(
+                f"✅ **Verified for {hours} hours!**\n\nYou can now search and receive Movies & Files here."
+            )
+            return
         if len(parts) == 2 and parts[1].startswith("averify_"):
             token = parts[1][8:].strip()
             tok = await db.consume_season_token(token, message.from_user.id)
@@ -933,8 +995,13 @@ def register_handlers(
                 )
                 return
         if len(parts) == 2 and parts[1].startswith("file_"):
-            if is_adult_bot and not await check_adult_bot_verification(
-                client, db, message.from_user.id, message.chat.id, settings.admin_id_set
+            if not await check_bot_verification(
+                client,
+                db,
+                message.from_user.id,
+                message.chat.id,
+                settings.admin_id_set,
+                is_adult_bot=is_adult_bot,
             ):
                 return
             short_id = parts[1][5:].strip()
@@ -970,8 +1037,13 @@ def register_handlers(
                 client, db, message.from_user.id, message.chat.id, settings.admin_id_set
             ):
                 return
-        if is_adult_bot and message.from_user and not await check_adult_bot_verification(
-            client, db, message.from_user.id, message.chat.id, settings.admin_id_set
+        if message.from_user and not await check_bot_verification(
+            client,
+            db,
+            message.from_user.id,
+            message.chat.id,
+            settings.admin_id_set,
+            is_adult_bot=is_adult_bot,
         ):
             return
         parts = (message.text or "").split(maxsplit=1)
@@ -1056,12 +1128,13 @@ def register_handlers(
     async def on_verify(client: Any, callback_query: Any) -> None:
         short_id = callback_query.matches[0].group(1)
         await callback_query.answer()
-        if is_adult_bot and not await check_adult_bot_verification(
+        if not await check_bot_verification(
             client,
             db,
             callback_query.from_user.id,
             callback_query.message.chat.id,
             settings.admin_id_set,
+            is_adult_bot=is_adult_bot,
         ):
             return
         await handle_file_delivery(

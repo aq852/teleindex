@@ -218,6 +218,9 @@ export function adminUpdateSettings(
     adult_bot_verifier_enabled?: boolean;
     adult_protect_content?: boolean;
     adult_unlock_hours?: number;
+    main_bot_verifier_enabled?: boolean;
+    main_unlock_hours?: number;
+    main_shorteners?: { url: string; api_key: string }[];
     adult_backup_pin?: string;
     clean_words?: string;
     hidden_categories?: string[];

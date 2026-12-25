@@ -45,6 +45,7 @@ class Database:
         self.banned_users = db["banned_users"]
         self.adult_tokens = db["adult_tokens"]
         self.adult_bot_verifications = db["adult_bot_verifications"]
+        self.main_bot_verifications = db["main_bot_verifications"]
 
     async def ensure_indexes(self) -> None:
         for col in self.file_collections:
@@ -63,6 +64,8 @@ class Database:
         await self.premium_users.create_index("expires_at")
         await self.redeem_codes.create_index("code", unique=True)
         await self.banned_users.create_index("user_id", unique=True)
+        await self.adult_bot_verifications.create_index("user_id", unique=True)
+        await self.main_bot_verifications.create_index("user_id", unique=True)
         await self.adult_tokens.create_index("token", unique=True)
         await self.adult_bot_verifications.create_index("user_id", unique=True)
 
@@ -691,6 +694,10 @@ class Database:
                     "adult_protect_content": False,
                     "adult_unlock_hours": 12,
                     "adult_backup_pin": "",
+                    "main_bot_verifier_enabled": False,
+                    "main_unlock_hours": 12,
+                    "main_shorteners": [],
+                    "main_shortener_index": 0,
                     "clean_words": "",
                     "hidden_categories": [],
                 }
@@ -743,6 +750,10 @@ class Database:
         doc.setdefault("adult_bot_verifier_enabled", True)
         doc.setdefault("adult_protect_content", False)
         doc.setdefault("adult_unlock_hours", 12)
+        doc.setdefault("main_bot_verifier_enabled", False)
+        doc.setdefault("main_unlock_hours", 12)
+        doc.setdefault("main_shorteners", [])
+        doc.setdefault("main_shortener_index", 0)
         doc.setdefault("adult_backup_pin", "")
         doc.setdefault("clean_words", "")
         doc.setdefault("hidden_categories", [])
@@ -865,8 +876,8 @@ class Database:
         doc = await self.banned_users.find_one({"user_id": user_id}, {"_id": 1})
         return doc is not None
 
-    async def is_adult_bot_verified(self, user_id: int) -> bool:
-        doc = await self.adult_bot_verifications.find_one({"user_id": user_id}, {"_id": 0})
+    async def _is_bot_verified(self, collection: Any, user_id: int) -> bool:
+        doc = await collection.find_one({"user_id": user_id}, {"_id": 0})
         if not doc:
             return False
         exp = doc.get("expires_at")
@@ -875,17 +886,48 @@ class Database:
                 exp = exp.replace(tzinfo=timezone.utc)
             if exp > datetime.now(timezone.utc):
                 return True
-        await self.adult_bot_verifications.delete_one({"user_id": user_id})
+        await collection.delete_one({"user_id": user_id})
         return False
 
-    async def set_adult_bot_verified(self, user_id: int, hours: int = 12) -> datetime:
+    async def _set_bot_verified(self, collection: Any, user_id: int, hours: int = 12) -> datetime:
         exp = datetime.now(timezone.utc) + timedelta(hours=max(1, hours))
-        await self.adult_bot_verifications.update_one(
+        await collection.update_one(
             {"user_id": user_id},
             {"$set": {"user_id": user_id, "expires_at": exp}},
             upsert=True,
         )
         return exp
+
+    async def is_adult_bot_verified(self, user_id: int) -> bool:
+        return await self._is_bot_verified(self.adult_bot_verifications, user_id)
+
+    async def set_adult_bot_verified(self, user_id: int, hours: int = 12) -> datetime:
+        return await self._set_bot_verified(self.adult_bot_verifications, user_id, hours)
+
+    async def is_main_bot_verified(self, user_id: int) -> bool:
+        return await self._is_bot_verified(self.main_bot_verifications, user_id)
+
+    async def set_main_bot_verified(self, user_id: int, hours: int = 12) -> datetime:
+        return await self._set_bot_verified(self.main_bot_verifications, user_id, hours)
+
+    async def get_round_robin_main_shorteners(self) -> list[dict[str, str]]:
+        """Return active main-bot shorteners rotated in round-robin order."""
+        doc = await self.settings.find_one_and_update(
+            {"_id": "global"},
+            {"$inc": {"main_shortener_index": 1}},
+            upsert=True,
+            return_document=ReturnDocument.BEFORE,
+        )
+        raw = (doc or {}).get("main_shorteners") or []
+        active = [
+            {"url": str(s.get("url") or "").strip(), "api_key": str(s.get("api_key") or "").strip()}
+            for s in raw
+            if isinstance(s, dict) and str(s.get("url") or "").strip() and str(s.get("api_key") or "").strip()
+        ]
+        if not active:
+            return []
+        idx = int((doc or {}).get("main_shortener_index") or 0) % len(active)
+        return active[idx:] + active[:idx]
 
     async def list_banned_users(self, limit: int = 100) -> list[dict[str, Any]]:
         docs = (
@@ -924,28 +966,6 @@ class Database:
             return_document=ReturnDocument.AFTER,
         )
         return doc is not None
-
-    async def is_adult_bot_verified(self, user_id: int) -> bool:
-        doc = await self.adult_bot_verifications.find_one({"user_id": user_id}, {"_id": 0})
-        if not doc:
-            return False
-        exp = doc.get("expires_at")
-        if exp:
-            if exp.tzinfo is None:
-                exp = exp.replace(tzinfo=timezone.utc)
-            if exp > datetime.now(timezone.utc):
-                return True
-        await self.adult_bot_verifications.delete_one({"user_id": user_id})
-        return False
-
-    async def set_adult_bot_verified(self, user_id: int, hours: int = 12) -> datetime:
-        exp = datetime.now(timezone.utc) + timedelta(hours=max(1, hours))
-        await self.adult_bot_verifications.update_one(
-            {"user_id": user_id},
-            {"$set": {"user_id": user_id, "expires_at": exp}},
-            upsert=True,
-        )
-        return exp
 
     async def get_pinned_files(
         self, limit: int = 12, exclude_chat_ids: list[int] | None = None

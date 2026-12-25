@@ -619,3 +619,65 @@ async def test_adult_bot_verification_gate_and_unlock():
     # VIP user -> allowed without verification
     await db.add_premium_user(502, days=30)
     assert await check_adult_bot_verification(tg, db, user_id=502, reply_target=502) is True
+
+
+@pytest.mark.asyncio
+async def test_main_bot_round_robin_verification_and_isolation(monkeypatch):
+    from app import bot_handlers
+
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_main_bot_verify"])
+    await db.ensure_indexes()
+    await db.update_global_settings(
+        {
+            "main_bot_verifier_enabled": True,
+            "main_unlock_hours": 24,
+            "main_shorteners": [
+                {"url": "https://short1.test/api", "api_key": "k1"},
+                {"url": "https://short2.test/api", "api_key": "k2"},
+            ],
+        }
+    )
+
+    calls: list[str] = []
+
+    async def fake_shorten(api_url: str, api_key: str, target_url: str) -> str | None:
+        calls.append(api_url)
+        if "short1" in api_url and len(calls) == 3:
+            # Simulate short1 failure on 3rd attempt -> should fallback to short2
+            return None
+        return f"{api_url}/go?u={target_url.split('mverify_')[-1]}"
+
+    monkeypatch.setattr(bot_handlers, "_shorten_url", fake_shorten)
+
+    class MainFakeClient(FakeClient):
+        async def get_me(self):
+            return SimpleNamespace(username="MoviesIndexBot")
+
+    tg = MainFakeClient()
+
+    # 1st request -> uses short1
+    assert await bot_handlers.check_bot_verification(tg, db, 601, 601, is_adult_bot=False) is False
+    url1 = tg.sent_messages[0][2].inline_keyboard[0][0].url
+    assert url1.startswith("https://short1.test/api/go?u=")
+
+    # 2nd request -> rotates to short2
+    assert await bot_handlers.check_bot_verification(tg, db, 602, 602, is_adult_bot=False) is False
+    url2 = tg.sent_messages[1][2].inline_keyboard[0][0].url
+    assert url2.startswith("https://short2.test/api/go?u=")
+
+    # 3rd request -> short1 fails, falls back to short2
+    assert await bot_handlers.check_bot_verification(tg, db, 603, 603, is_adult_bot=False) is False
+    url3 = tg.sent_messages[2][2].inline_keyboard[0][0].url
+    assert url3.startswith("https://short2.test/api/go?u=")
+
+    # Unlock user 601 on main bot -> isolated from 18+ bot
+    token1 = url1.split("?u=", 1)[1]
+    assert await db.consume_season_token(token1, user_id=601) is not None
+    await db.set_main_bot_verified(601, hours=24)
+    assert await bot_handlers.check_bot_verification(tg, db, 601, 601, is_adult_bot=False) is True
+    assert await db.is_adult_bot_verified(601) is False
+
+    # VIP user bypasses main bot verification
+    await db.add_premium_user(604, days=30)
+    assert await bot_handlers.check_bot_verification(tg, db, 604, 604, is_adult_bot=False) is True

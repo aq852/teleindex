@@ -31,6 +31,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [shortenerEnabled, setShortenerEnabled] = useState(false);
   const [shortenerUrl, setShortenerUrl] = useState('');
   const [shortenerApiKey, setShortenerApiKey] = useState('');
+  const [mainBotVerifierEnabled, setMainBotVerifierEnabled] = useState(false);
+  const [mainUnlockHours, setMainUnlockHours] = useState(12);
+  const [mainShorteners, setMainShorteners] = useState<{ url: string; api_key: string }[]>([]);
   const [streamEnabled, setStreamEnabled] = useState(false);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [maintenanceMessage, setMaintenanceMessage] = useState('');
@@ -81,6 +84,13 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setShortenerEnabled(Boolean(cfg.shortener_enabled));
       setShortenerUrl(cfg.shortener_url || '');
       setShortenerApiKey(cfg.shortener_api_key || '');
+      setMainBotVerifierEnabled(Boolean(cfg.main_bot_verifier_enabled));
+      setMainUnlockHours(cfg.main_unlock_hours ?? 12);
+      setMainShorteners(
+        Array.isArray(cfg.main_shorteners)
+          ? cfg.main_shorteners.map((s) => ({ url: s.url || '', api_key: s.api_key || '' }))
+          : []
+      );
       setStreamEnabled(Boolean(cfg.stream_enabled));
       setMaintenanceMode(Boolean(cfg.maintenance_mode));
       setMaintenanceMessage(cfg.maintenance_message || '');
@@ -148,6 +158,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       shortener_enabled: shortenerEnabled,
       shortener_url: shortenerUrl,
       shortener_api_key: shortenerApiKey,
+      main_bot_verifier_enabled: mainBotVerifierEnabled,
+      main_unlock_hours: Number(mainUnlockHours) || 12,
+      main_shorteners: mainShorteners.filter((s) => s.url.trim() && s.api_key.trim()),
       stream_enabled: streamEnabled,
       maintenance_mode: maintenanceMode,
       maintenance_message: maintenanceMessage,
@@ -441,6 +454,74 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           placeholder="Shortener API Key"
           className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
         />
+      </div>
+      <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-300">
+            <input
+              type="checkbox"
+              checked={mainBotVerifierEnabled}
+              onChange={(e) => setMainBotVerifierEnabled(e.target.checked)}
+              className="rounded border-slate-600 bg-slate-900"
+            />
+            Enable Movies Bot Verification (Round-Robin Shortener — VIP skips)
+          </label>
+          <div className="flex items-center gap-1.5 text-xs text-slate-400">
+            <span>Unlock Hours:</span>
+            <input
+              type="number"
+              min={1}
+              max={720}
+              value={mainUnlockHours}
+              onChange={(e) => setMainUnlockHours(Number(e.target.value) || 12)}
+              className="w-16 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+            />
+          </div>
+        </div>
+        <div className="space-y-2">
+          {mainShorteners.map((entry, idx) => (
+            <div key={idx} className="flex flex-wrap items-center gap-2">
+              <span className="w-6 text-center text-[11px] font-semibold text-slate-500">
+                #{idx + 1}
+              </span>
+              <input
+                value={entry.url}
+                onChange={(e) => {
+                  const next = [...mainShorteners];
+                  next[idx] = { ...next[idx], url: e.target.value };
+                  setMainShorteners(next);
+                }}
+                placeholder="Shortener API URL (e.g. https://gplinks.co/api)"
+                className="min-w-[180px] flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs outline-none focus:border-sky-500"
+              />
+              <input
+                type="password"
+                value={entry.api_key}
+                onChange={(e) => {
+                  const next = [...mainShorteners];
+                  next[idx] = { ...next[idx], api_key: e.target.value };
+                  setMainShorteners(next);
+                }}
+                placeholder="API Key"
+                className="min-w-[140px] flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs outline-none focus:border-sky-500"
+              />
+              <button
+                type="button"
+                onClick={() => setMainShorteners(mainShorteners.filter((_, i) => i !== idx))}
+                className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/25"
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => setMainShorteners([...mainShorteners, { url: '', api_key: '' }])}
+            className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25"
+          >
+            + Add Round-Robin Shortener
+          </button>
+        </div>
       </div>
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
         <label className="flex items-center gap-2 text-xs font-medium text-slate-300">

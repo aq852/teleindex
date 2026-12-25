@@ -79,6 +79,11 @@ class BackfillIn(BaseModel):
         return self
 
 
+class MainShortenerIn(BaseModel):
+    url: str = Field(min_length=1, max_length=300)
+    api_key: str = Field(min_length=1, max_length=200)
+
+
 class SettingsUpdateIn(BaseModel):
     auto_delete_seconds: int | None = Field(default=None, ge=0, le=86400)
     premium_auto_delete_seconds: int | None = Field(default=None, ge=0, le=604800)
@@ -120,6 +125,9 @@ class SettingsUpdateIn(BaseModel):
     adult_protect_content: bool | None = None
     adult_unlock_hours: int | None = Field(default=None, ge=1, le=168)
     adult_backup_pin: str | None = Field(default=None, max_length=32)
+    main_bot_verifier_enabled: bool | None = None
+    main_unlock_hours: int | None = Field(default=None, ge=1, le=720)
+    main_shorteners: list[MainShortenerIn] | None = None
     clean_words: str | None = Field(default=None, max_length=1000)
     hidden_categories: list[str] | None = None
 

@@ -95,6 +95,9 @@ export interface PublicConfig {
   adult_protect_content?: boolean;
   adult_unlock_hours?: number;
   adult_backup_pin?: string;
+  main_bot_verifier_enabled?: boolean;
+  main_unlock_hours?: number;
+  main_shorteners?: { url: string; api_key: string }[];
 }
 
 export interface StatsResponse {
