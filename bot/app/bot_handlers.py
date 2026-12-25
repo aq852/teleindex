@@ -285,11 +285,13 @@ async def handle_file_delivery(
 
     web_url = (settings.get("web_url") or "").strip().rstrip("/")
     req_url = (settings.get("request_group_url") or "").strip()
+    backup_url = (settings.get("fsub_channel_link") or "").strip() or req_url
+    site_name = (settings.get("site_name") or "AkMovieVerse").strip() or "AkMovieVerse"
     footer_parts: list[str] = []
+    if backup_url:
+        footer_parts.append(f"📢 Join Backup: [{site_name}]({backup_url})")
     if web_url:
         footer_parts.append(f"🌐 [Browse Portal]({web_url})")
-    if req_url:
-        footer_parts.append(f"📢 [Join / Request]({req_url})")
     footer = " • ".join(footer_parts)
 
     base_caption = _clean_delivery_caption(file_doc.get("caption"))
