@@ -621,7 +621,16 @@ async def handle_request_group_message(
         page=1, limit=3, q=text, exclude_chat_ids=hidden_search or None
     )
     if not items:
-        return False
+        sent = await message.reply_text(
+            f"❌ **{text}** abhi database me available nahi hai.\n"
+            "Admin ko request mil gayi hai — jald hi upload kar diya jayega!"
+        )
+        auto_del = int(gs.get("request_group_auto_delete_seconds", 300))
+        chat_id = getattr(getattr(message, "chat", None), "id", None)
+        if auto_del > 0 and sent is not None and chat_id:
+            delete_at = datetime.now(timezone.utc) + timedelta(seconds=auto_del)
+            await db.add_pending_delete(chat_id, sent.id, delete_at)
+        return True
 
     web_url = (gs.get("web_url") or settings.WEB_URL or "").strip().rstrip("/")
     kb = []
