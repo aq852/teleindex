@@ -215,6 +215,8 @@ export function adminUpdateSettings(
     popup_ad_image_url?: string;
     popup_ad_link?: string;
     adult_verifier_enabled?: boolean;
+    adult_bot_verifier_enabled?: boolean;
+    adult_protect_content?: boolean;
     adult_unlock_hours?: number;
     adult_backup_pin?: string;
     clean_words?: string;

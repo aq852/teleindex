@@ -8,10 +8,12 @@ import {
   KeyRound,
   Lock,
   Radio,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
 import { adminListChannels } from '../api/client';
+import { AdultTab } from '../components/admin/AdultTab';
 import { BackfillTab } from '../components/admin/BackfillTab';
 import { ChannelsTab } from '../components/admin/ChannelsTab';
 import { FilesTab } from '../components/admin/FilesTab';
@@ -19,7 +21,7 @@ import { LogsTab } from '../components/admin/LogsTab';
 import { PremiumTab } from '../components/admin/PremiumTab';
 import { SettingsTab } from '../components/admin/SettingsTab';
 
-type Tab = 'channels' | 'backfill' | 'files' | 'premium' | 'logs' | 'settings';
+type Tab = 'channels' | 'backfill' | 'files' | 'premium' | 'adult' | 'logs' | 'settings';
 
 export function AdminPage({ onBack }: { onBack: () => void }) {
   const [adminKey, setAdminKey] = useState(
@@ -91,6 +93,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
     { id: 'backfill', label: 'Backfill', Icon: History },
     { id: 'files', label: 'Manage Files', Icon: FolderKanban },
     { id: 'premium', label: 'VIP, Codes & Bans', Icon: Crown },
+    { id: 'adult', label: '18+ Settings', Icon: ShieldAlert },
     { id: 'logs', label: 'Stats & Broadcast', Icon: Activity },
     { id: 'settings', label: 'Settings', Icon: SlidersHorizontal },
   ];
@@ -154,6 +157,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
         {tab === 'backfill' && <BackfillTab adminKey={adminKey} />}
         {tab === 'files' && <FilesTab adminKey={adminKey} />}
         {tab === 'premium' && <PremiumTab adminKey={adminKey} />}
+        {tab === 'adult' && <AdultTab adminKey={adminKey} />}
         {tab === 'logs' && <LogsTab adminKey={adminKey} />}
         {tab === 'settings' && <SettingsTab adminKey={adminKey} />}
       </div>

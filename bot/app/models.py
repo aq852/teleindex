@@ -116,6 +116,8 @@ class SettingsUpdateIn(BaseModel):
     popup_ad_image_url: str | None = Field(default=None, max_length=500)
     popup_ad_link: str | None = Field(default=None, max_length=500)
     adult_verifier_enabled: bool | None = None
+    adult_bot_verifier_enabled: bool | None = None
+    adult_protect_content: bool | None = None
     adult_unlock_hours: int | None = Field(default=None, ge=1, le=168)
     adult_backup_pin: str | None = Field(default=None, max_length=32)
     clean_words: str | None = Field(default=None, max_length=1000)

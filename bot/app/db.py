@@ -687,6 +687,8 @@ class Database:
                     "popup_ad_image_url": "",
                     "popup_ad_link": "",
                     "adult_verifier_enabled": False,
+                    "adult_bot_verifier_enabled": True,
+                    "adult_protect_content": False,
                     "adult_unlock_hours": 12,
                     "adult_backup_pin": "",
                     "clean_words": "",
@@ -738,6 +740,8 @@ class Database:
         doc.setdefault("popup_ad_image_url", "")
         doc.setdefault("popup_ad_link", "")
         doc.setdefault("adult_verifier_enabled", False)
+        doc.setdefault("adult_bot_verifier_enabled", True)
+        doc.setdefault("adult_protect_content", False)
         doc.setdefault("adult_unlock_hours", 12)
         doc.setdefault("adult_backup_pin", "")
         doc.setdefault("clean_words", "")

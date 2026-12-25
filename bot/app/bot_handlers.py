@@ -151,6 +151,8 @@ async def check_adult_bot_verification(
         return True
 
     gs = await db.get_global_settings()
+    if not gs.get("adult_bot_verifier_enabled", True):
+        return True
     hours = int(gs.get("adult_unlock_hours", 12))
     me = await client.get_me()
     bot_user = (getattr(me, "username", None) or "").lstrip("@")
@@ -260,6 +262,8 @@ async def handle_file_delivery(
         ch["chat_id"] == file_doc["chat_id"] and ch.get("protect_content", False)
         for ch in channels
     )
+    if file_doc.get("category") == "adult" and settings.get("adult_protect_content"):
+        ch_protect = True
     should_protect = bool(ch_protect and not is_premium)
 
     caption = None
