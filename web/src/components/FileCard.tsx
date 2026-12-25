@@ -60,7 +60,7 @@ export function FileCard({
     return (
       <div
         onClick={() => onSelect(group)}
-        className="group flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 transition hover:border-sky-500/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-sky-500/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4 cursor-pointer"
+        className="animate-fade-up group flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 transition duration-200 hover:-translate-y-0.5 hover:border-rose-500/50 hover:shadow-lg hover:shadow-rose-950/20 active:scale-[0.99] dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-rose-500/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4 cursor-pointer"
       >
         <div className="flex min-w-0 items-center gap-3.5">
           {group.posterUrl ? (
@@ -145,7 +145,7 @@ export function FileCard({
   return (
     <div
       onClick={() => onSelect(group)}
-      className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:border-rose-500/60 hover:shadow-lg dark:border-zinc-800/90 dark:bg-zinc-900/70 dark:hover:border-rose-500/50 cursor-pointer"
+      className="animate-fade-up group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white transition duration-200 hover:-translate-y-1 hover:border-rose-500/60 hover:shadow-xl hover:shadow-rose-950/25 active:scale-[0.98] dark:border-zinc-800/90 dark:bg-zinc-900/70 dark:hover:border-rose-500/50 cursor-pointer"
     >
       <div>
         <div className="relative aspect-[2/3] w-full overflow-hidden bg-zinc-950">
@@ -190,9 +190,9 @@ export function FileCard({
                 onToggleBookmark(file.short_id);
               }}
               title={bookmarked ? 'Remove from Watchlist' : 'Save to Watchlist'}
-              className={`absolute left-2 top-2 rounded-full p-1.5 backdrop-blur transition ${
+              className={`absolute left-2 top-2 rounded-full p-1.5 backdrop-blur transition duration-200 hover:scale-110 active:scale-90 ${
                 bookmarked
-                  ? 'bg-rose-600 text-white'
+                  ? 'bg-rose-600 text-white shadow-md shadow-rose-600/40'
                   : 'bg-zinc-950/70 text-zinc-300 hover:bg-zinc-900 hover:text-white'
               }`}
             >
