@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, Image as ImageIcon, Pin, ShieldAlert, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Film, Image as ImageIcon, Pin, ShieldAlert, Trash2 } from 'lucide-react';
 import {
   adminBulkDeleteFiles,
   adminBulkDeleteFilesByIds,
@@ -8,6 +8,7 @@ import {
   adminListChannels,
   adminListFiles,
   adminUpdateFile,
+  resolveMediaUrl,
 } from '../../api/client';
 import type { ChannelItem, FileItem } from '../../types';
 import { formatBytes } from '../../utils/format';
@@ -187,23 +188,47 @@ export function FilesTab({ adminKey }: { adminKey: string }) {
                 }
                 className="mt-1 shrink-0 rounded border-zinc-600 bg-zinc-950"
               />
+              {f.poster_url ? (
+                <img
+                  src={resolveMediaUrl(f.poster_url) || ''}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="h-14 w-10 shrink-0 rounded-lg border border-zinc-800 object-cover"
+                />
+              ) : (
+                <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-500">
+                  <Film className="h-4 w-4" />
+                </div>
+              )}
               <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-slate-100">
-                {f.file_name}{' '}
-                {f.hidden && (
-                  <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
-                    Hidden
-                  </span>
-                )}
-                {f.category === 'adult' && (
-                  <span className="ml-2 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] text-rose-400">
-                    18+
-                  </span>
-                )}
-              </p>
-              <p className="text-xs text-slate-400">
-                {formatBytes(f.file_size)} • {f.clicks} clicks • {f.short_id}
-              </p>
+                <p className="break-words text-sm font-semibold text-zinc-100">
+                  {f.file_name}
+                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
+                  <span>{formatBytes(f.file_size)}</span>
+                  <span>•</span>
+                  <span>{f.clicks} clicks</span>
+                  <span>•</span>
+                  <code className="rounded bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                    {f.short_id}
+                  </code>
+                  {f.pinned && (
+                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                      Pinned
+                    </span>
+                  )}
+                  {f.hidden && (
+                    <span className="rounded bg-zinc-700/60 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-300">
+                      Hidden
+                    </span>
+                  )}
+                  {f.category === 'adult' && (
+                    <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-400">
+                      18+
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
             <div className="flex flex-wrap shrink-0 items-center gap-1.5">
