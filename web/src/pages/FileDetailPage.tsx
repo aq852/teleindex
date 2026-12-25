@@ -568,13 +568,23 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                             href={dl.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/20"
+                            className="group flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-gradient-to-r from-emerald-500/15 to-zinc-900 px-3.5 py-2.5 text-xs font-semibold text-emerald-300 shadow-sm transition hover:border-emerald-400/60 hover:from-emerald-500/25"
                           >
-                            <span className="flex items-center gap-1.5 truncate">
-                              <Link2 className="h-3.5 w-3.5 shrink-0" />
-                              {dl.label} {dl.size ? `(${dl.size})` : ''}
+                            <span className="flex min-w-0 items-center gap-2 truncate">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400">
+                                <Link2 className="h-3.5 w-3.5" />
+                              </span>
+                              <span className="truncate">{dl.label}</span>
+                              {dl.quality && (
+                                <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                  {dl.quality}
+                                </span>
+                              )}
                             </span>
-                            <ExternalLink className="h-3 w-3 shrink-0" />
+                            <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-zinc-300">
+                              {dl.size && <span>{dl.size}</span>}
+                              <ExternalLink className="h-3.5 w-3.5 text-emerald-400 transition group-hover:translate-x-0.5" />
+                            </span>
                           </a>
                         ))
                       )}
@@ -691,19 +701,22 @@ export function FileDetailPage({ shortId, initialGroup, onBack, onOpenFile }: Fi
                           href={dl.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/20"
+                          className="group flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-gradient-to-r from-emerald-500/15 to-zinc-900 px-3.5 py-2.5 text-xs font-semibold text-emerald-300 shadow-sm transition hover:border-emerald-400/60 hover:from-emerald-500/25"
                         >
-                          <span className="flex items-center gap-2 truncate">
-                            <Link2 className="h-3.5 w-3.5 shrink-0" />
+                          <span className="flex min-w-0 items-center gap-2 truncate">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400">
+                              <Link2 className="h-3.5 w-3.5" />
+                            </span>
                             <span className="truncate">{dl.label}</span>
                             {dl.quality && (
-                              <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px]">
+                              <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
                                 {dl.quality}
                               </span>
                             )}
                           </span>
-                          <span className="shrink-0 text-[11px] text-rose-300/80">
-                            {dl.size || dl.host}
+                          <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-zinc-300">
+                            {dl.size && <span>{dl.size}</span>}
+                            <ExternalLink className="h-3.5 w-3.5 text-emerald-400 transition group-hover:translate-x-0.5" />
                           </span>
                         </a>
                       ))}
