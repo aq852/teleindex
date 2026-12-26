@@ -695,7 +695,7 @@ async def handle_request_group_message(
         ch["chat_id"] for ch in channels if not ch.get("show_in_search", True)
     ]
     items, _ = await db.list_files(
-        page=1, limit=3, q=text, exclude_chat_ids=hidden_search or None
+        page=1, limit=10, q=text, exclude_chat_ids=hidden_search or None
     )
     if not items:
         chat_id = getattr(getattr(message, "chat", None), "id", None)
