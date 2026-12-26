@@ -6,7 +6,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -394,23 +394,43 @@ def create_api_app(
         )
 
     @app.get("/api/thumb/{short_id}")
-    async def get_file_thumbnail(short_id: str) -> StreamingResponse:
+    async def get_file_thumbnail(short_id: str) -> Response:
         doc = await db.get_file(short_id, include_hidden=False)
         thumb_id = doc.get("thumb_file_id") if doc else None
         if not thumb_id:
             raise HTTPException(status_code=404, detail="Thumbnail not found")
-        client_to_use = (
-            adult_tg_client
-            if (doc.get("category") == "adult" and adult_tg_client is not None)
-            else tg_client
+        clients = (
+            [c for c in (adult_tg_client, tg_client) if c is not None]
+            if doc.get("category") == "adult"
+            else [c for c in (tg_client, adult_tg_client) if c is not None]
         )
-        if client_to_use is None:
+        if not clients:
             raise HTTPException(status_code=503, detail="Bot client unavailable")
-        return StreamingResponse(
-            client_to_use.stream_media(thumb_id),
-            media_type="image/jpeg",
-            headers={"Cache-Control": "public, max-age=86400"},
-        )
+        for cli in clients:
+            try:
+                bio = await cli.download_media(thumb_id, in_memory=True)
+                if bio is not None:
+                    data = bio.getvalue() if hasattr(bio, "getvalue") else bytes(bio)
+                    if data:
+                        return Response(
+                            content=data,
+                            media_type="image/jpeg",
+                            headers={"Cache-Control": "public, max-age=86400"},
+                        )
+            except Exception:
+                pass
+            try:
+                chunks = [chunk async for chunk in cli.stream_media(thumb_id)]
+                data = b"".join(chunks)
+                if data:
+                    return Response(
+                        content=data,
+                        media_type="image/jpeg",
+                        headers={"Cache-Control": "public, max-age=86400"},
+                    )
+            except Exception:
+                continue
+        raise HTTPException(status_code=404, detail="Thumbnail unavailable")
 
     @app.get("/api/stream/{short_id}")
     async def stream_file(short_id: str, request: Request) -> StreamingResponse:

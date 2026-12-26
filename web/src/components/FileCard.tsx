@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Archive,
   Bookmark,
@@ -50,6 +51,7 @@ export function FileCard({
   onToggleBookmark,
   blurAdult = true,
 }: FileCardProps) {
+  const [imgFailed, setImgFailed] = useState(false);
   const meta = CATEGORY_META[group.category] || CATEGORY_META.other;
   const Icon = meta.Icon;
   const isMulti = group.variants.length > 1;
@@ -149,12 +151,13 @@ export function FileCard({
     >
       <div>
         <div className="relative aspect-[2/3] w-full overflow-hidden bg-zinc-950">
-          {group.posterUrl ? (
+          {group.posterUrl && !imgFailed ? (
             <>
               <img
                 src={group.posterUrl}
                 alt={group.cleanTitle}
                 loading="lazy"
+                onError={() => setImgFailed(true)}
                 className={`h-full w-full object-cover transition duration-300 ${
                   isBlurred
                     ? 'scale-110 blur-md group-hover:scale-105 group-hover:blur-none'
