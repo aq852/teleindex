@@ -133,6 +133,9 @@ class SettingsUpdateIn(BaseModel):
     bot_notice_enabled: bool | None = None
     bot_notice_text: str | None = Field(default=None, max_length=1000)
     skip_duplicates: bool | None = None
+    verify_min_seconds: int | None = Field(default=None, ge=0, le=120)
+    autopost_enabled: bool | None = None
+    autopost_chat_id: int | None = None
     clean_words: str | None = Field(default=None, max_length=1000)
     hidden_categories: list[str] | None = None
 

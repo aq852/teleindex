@@ -224,6 +224,9 @@ export function adminUpdateSettings(
     bot_notice_enabled?: boolean;
     bot_notice_text?: string;
     skip_duplicates?: boolean;
+    verify_min_seconds?: number;
+    autopost_enabled?: boolean;
+    autopost_chat_id?: number | null;
     full_season_enabled?: boolean;
     full_season_vip_only?: boolean;
     adult_backup_pin?: string;

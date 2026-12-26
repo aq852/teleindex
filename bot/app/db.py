@@ -48,6 +48,7 @@ class Database:
         self.adult_bot_verifications = db["adult_bot_verifications"]
         self.main_bot_verifications = db["main_bot_verifications"]
         self.pending_requests = db["pending_requests"]
+        self.series_subscriptions = db["series_subscriptions"]
 
     async def ensure_indexes(self) -> None:
         for col in self.file_collections:
@@ -71,6 +72,9 @@ class Database:
         await self.adult_tokens.create_index("token", unique=True)
         await self.pending_requests.create_index("query_lower", unique=True)
         await self.pending_requests.create_index([("done", ASCENDING), ("count", DESCENDING)])
+        await self.series_subscriptions.create_index(
+            [("group_key", ASCENDING), ("user_id", ASCENDING)], unique=True
+        )
 
     async def _get_shard_used_bytes(self, idx: int) -> int:
         now_ts = time.monotonic()
@@ -788,6 +792,9 @@ class Database:
                     "bot_notice_enabled": False,
                     "bot_notice_text": "",
                     "skip_duplicates": False,
+                    "verify_min_seconds": 10,
+                    "autopost_enabled": False,
+                    "autopost_chat_id": None,
                     "clean_words": "",
                     "hidden_categories": [],
                 }
@@ -850,6 +857,9 @@ class Database:
         doc.setdefault("bot_notice_enabled", False)
         doc.setdefault("bot_notice_text", "")
         doc.setdefault("skip_duplicates", False)
+        doc.setdefault("verify_min_seconds", 10)
+        doc.setdefault("autopost_enabled", False)
+        doc.setdefault("autopost_chat_id", None)
         doc.setdefault("adult_backup_pin", "")
         doc.setdefault("clean_words", "")
         doc.setdefault("hidden_categories", [])
@@ -881,9 +891,26 @@ class Database:
         return token
 
     async def consume_season_token(
-        self, token: str, user_id: int
+        self, token: str, user_id: int, min_seconds: int = 0
     ) -> dict[str, Any] | None:
         now = datetime.now(timezone.utc)
+        if min_seconds > 0:
+            existing = await self.season_tokens.find_one(
+                {
+                    "token": token,
+                    "user_id": user_id,
+                    "used": False,
+                    "expires_at": {"$gt": now},
+                },
+                {"created_at": 1},
+            )
+            if existing and existing.get("created_at"):
+                created_at = existing["created_at"]
+                if created_at.tzinfo is None:
+                    created_at = created_at.replace(tzinfo=timezone.utc)
+                if (now - created_at).total_seconds() < min_seconds:
+                    return {"too_fast": True, "wait": int(min_seconds - (now - created_at).total_seconds()) + 1}
+
         doc = await self.season_tokens.find_one_and_update(
             {
                 "token": token,
@@ -897,6 +924,32 @@ class Database:
         if doc:
             doc.pop("_id", None)
         return doc
+
+    async def subscribe_series(self, user_id: int, group_key: str, title: str) -> None:
+        await self.series_subscriptions.update_one(
+            {"group_key": group_key, "user_id": int(user_id)},
+            {
+                "$set": {
+                    "group_key": group_key,
+                    "user_id": int(user_id),
+                    "title": title,
+                    "subscribed_at": datetime.now(timezone.utc),
+                }
+            },
+            upsert=True,
+        )
+
+    async def unsubscribe_series(self, user_id: int, group_key: str) -> bool:
+        res = await self.series_subscriptions.delete_one(
+            {"group_key": group_key, "user_id": int(user_id)}
+        )
+        return res.deleted_count > 0
+
+    async def get_series_subscribers(self, group_key: str) -> list[int]:
+        docs = await self.series_subscriptions.find(
+            {"group_key": group_key}, {"user_id": 1}
+        ).to_list(length=5000)
+        return [int(d["user_id"]) for d in docs if d.get("user_id") is not None]
 
     async def create_redeem_codes(
         self, days: int = 30, count: int = 1, note: str = ""

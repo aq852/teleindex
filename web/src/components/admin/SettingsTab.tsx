@@ -33,6 +33,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
   const [botNoticeEnabled, setBotNoticeEnabled] = useState(false);
   const [botNoticeText, setBotNoticeText] = useState('');
   const [skipDuplicates, setSkipDuplicates] = useState(false);
+  const [verifyMinSeconds, setVerifyMinSeconds] = useState(10);
+  const [autopostEnabled, setAutopostEnabled] = useState(false);
+  const [autopostChatId, setAutopostChatId] = useState('');
   const [backupMsg, setBackupMsg] = useState('');
   const [shortenerEnabled, setShortenerEnabled] = useState(false);
   const [shortenerUrl, setShortenerUrl] = useState('');
@@ -122,6 +125,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       setBotNoticeEnabled(Boolean(cfg.bot_notice_enabled));
       setBotNoticeText(cfg.bot_notice_text || '');
       setSkipDuplicates(Boolean(cfg.skip_duplicates));
+      setVerifyMinSeconds(cfg.verify_min_seconds ?? 10);
+      setAutopostEnabled(Boolean(cfg.autopost_enabled));
+      setAutopostChatId(cfg.autopost_chat_id ? String(cfg.autopost_chat_id) : '');
       setPremiumChannelEnabled(Boolean(cfg.premium_channel_enabled));
       setPremiumUrl(cfg.premium_url || '');
     });
@@ -179,6 +185,9 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
       bot_notice_enabled: botNoticeEnabled,
       bot_notice_text: botNoticeText,
       skip_duplicates: skipDuplicates,
+      verify_min_seconds: Number(verifyMinSeconds) || 0,
+      autopost_enabled: autopostEnabled,
+      autopost_chat_id: autopostChatId.trim() ? Number(autopostChatId.trim()) : null,
       stream_enabled: streamEnabled,
       maintenance_mode: maintenanceMode,
       maintenance_message: maintenanceMessage,
@@ -514,6 +523,15 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
               onChange={(e) => setMainUnlockHours(Number(e.target.value) || 12)}
               className="w-16 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
             />
+            <span className="ml-2">Anti-Bypass (sec):</span>
+            <input
+              type="number"
+              min={0}
+              max={120}
+              value={verifyMinSeconds}
+              onChange={(e) => setVerifyMinSeconds(Number(e.target.value) || 0)}
+              className="w-14 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+            />
           </div>
         </div>
         <div className="space-y-2">
@@ -580,6 +598,23 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           />
           Skip Duplicate Files on Index (auto-skip matching Telegram file_unique_id)
         </label>
+      </div>
+      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <label className="flex items-center gap-2 text-xs font-medium text-emerald-300">
+          <input
+            type="checkbox"
+            checked={autopostEnabled}
+            onChange={(e) => setAutopostEnabled(e.target.checked)}
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          Enable Live Auto-Post Channel (Poster + Get File &amp; Portal buttons on new upload)
+        </label>
+        <input
+          value={autopostChatId}
+          onChange={(e) => setAutopostChatId(e.target.value)}
+          placeholder="Auto-Post Channel ID (e.g. -1001234567890)"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-emerald-500"
+        />
       </div>
       <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
         <label className="flex items-center gap-2 text-xs font-medium text-amber-300">
@@ -752,6 +787,23 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
           {syncStatus?.running ? 'Syncing Posters...' : 'Sync Posters & Clean Words'}
         </button>
         {saved && <span className="text-xs text-emerald-400">Saved!</span>}
+      </div>
+      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <label className="flex items-center gap-2 text-xs font-medium text-emerald-300">
+          <input
+            type="checkbox"
+            checked={autopostEnabled}
+            onChange={(e) => setAutopostEnabled(e.target.checked)}
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          Enable Live Auto-Post Channel (Poster + Get File &amp; Portal buttons on new upload)
+        </label>
+        <input
+          value={autopostChatId}
+          onChange={(e) => setAutopostChatId(e.target.value)}
+          placeholder="Auto-Post Channel ID (e.g. -1001234567890)"
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-emerald-500"
+        />
       </div>
       <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
         <label className="flex items-center gap-2 text-xs font-medium text-amber-300">

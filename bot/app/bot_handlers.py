@@ -982,13 +982,19 @@ def register_handlers(
         parts = (message.text or "").split(maxsplit=1)
         if len(parts) == 2 and parts[1].startswith("mverify_"):
             token = parts[1][8:].strip()
-            tok = await db.consume_season_token(token, message.from_user.id)
+            gs = await db.get_global_settings()
+            min_sec = int(gs.get("verify_min_seconds", 10))
+            tok = await db.consume_season_token(token, message.from_user.id, min_seconds=min_sec)
             if not tok:
                 await message.reply_text(
                     "Verification link expired or already used. Please try again."
                 )
                 return
-            gs = await db.get_global_settings()
+            if tok.get("too_fast"):
+                await message.reply_text(
+                    f"⚠️ **Bypass Detected!**\n\nPlease complete the shortener link properly and wait **{tok['wait']} sec(s)** before tapping Start."
+                )
+                return
             hours = int(gs.get("main_unlock_hours", 12))
             await db.set_main_bot_verified(message.from_user.id, hours=hours)
             await message.reply_text(
@@ -997,17 +1003,40 @@ def register_handlers(
             return
         if len(parts) == 2 and parts[1].startswith("averify_"):
             token = parts[1][8:].strip()
-            tok = await db.consume_season_token(token, message.from_user.id)
+            gs = await db.get_global_settings()
+            min_sec = int(gs.get("verify_min_seconds", 10))
+            tok = await db.consume_season_token(token, message.from_user.id, min_seconds=min_sec)
             if not tok:
                 await message.reply_text(
                     "Verification link expired or already used. Please try again."
                 )
                 return
-            gs = await db.get_global_settings()
+            if tok.get("too_fast"):
+                await message.reply_text(
+                    f"⚠️ **Bypass Detected!**\n\nPlease complete the shortener link properly and wait **{tok['wait']} sec(s)** before tapping Start."
+                )
+                return
             hours = int(gs.get("adult_unlock_hours", 12))
             await db.set_adult_bot_verified(message.from_user.id, hours=hours)
             await message.reply_text(
                 f"✅ **Verified for {hours} hours!**\n\nYou can now search and receive 18+ files here."
+            )
+            return
+        if len(parts) == 2 and parts[1].startswith("sub_"):
+            sub_sid = parts[1][4:].strip()
+            fdoc = await db.get_file(sub_sid, include_hidden=False)
+            if not fdoc:
+                await message.reply_text("Series not found.")
+                return
+            series_title = extract_tmdb_query(fdoc["file_name"])[0]
+            series_key = re.sub(r"[^a-z0-9]+", " ", series_title.lower()).strip()
+            await db.subscribe_series(message.from_user.id, series_key, series_title)
+            await message.reply_text(
+                f"🔔 **Subscribed to {series_title}!**\n\n"
+                "You will receive an instant DM whenever a new episode is uploaded.",
+                reply_markup=InlineKeyboardMarkup(
+                    [[InlineKeyboardButton("🔕 Unsubscribe", callback_data=f"unsub_{series_key[:48]}")]]
+                ),
             )
             return
         if len(parts) == 2 and parts[1].startswith("sverify_"):
@@ -1566,3 +1595,96 @@ def register_handlers(
                 created,
                 message.chat.id,
             )
+            if created and meta.get("category") != "adult":
+                clean_title = clean_release_title(meta["file_name"], extra_words=extra_words)
+                web_url = (gs.get("web_url") or settings.WEB_URL or "").strip().rstrip("/")
+                me = await client.get_me()
+                bot_user = (getattr(me, "username", None) or "").lstrip("@")
+
+                # 1. Live Auto-Post to configured Updates Channel
+                if gs.get("autopost_enabled") and gs.get("autopost_chat_id"):
+                    try:
+                        sz = int(meta.get("file_size") or 0)
+                        sz_str = (
+                            f"{sz / 1024**3:.2f} GB"
+                            if sz >= 1024**3
+                            else f"{max(1, round(sz / 1024**2))} MB"
+                            if sz > 0
+                            else ""
+                        )
+                        qual = meta.get("quality") or ""
+                        rating = meta.get("tmdb_rating")
+                        lines = [f"🎬 **{meta.get('tmdb_title') or clean_title}**"]
+                        info_parts = [p for p in (qual, sz_str, f"⭐ {rating}/10" if rating else "") if p]
+                        if info_parts:
+                            lines.append(" • ".join(info_parts))
+                        ap_kb = []
+                        if bot_user:
+                            ap_kb.append(
+                                [
+                                    InlineKeyboardButton(
+                                        "📥 Get File via Bot",
+                                        url=f"https://t.me/{bot_user}?start=file_{short_id}",
+                                    )
+                                ]
+                            )
+                        if web_url:
+                            ap_kb.append(
+                                [
+                                    InlineKeyboardButton(
+                                        "🌐 View on Portal",
+                                        url=f"{web_url}/file/{short_id}",
+                                    )
+                                ]
+                            )
+                        ap_chat = int(gs["autopost_chat_id"])
+                        ap_markup = InlineKeyboardMarkup(ap_kb) if ap_kb else None
+                        poster = meta.get("poster_url") or meta.get("thumb_file_id")
+                        if poster:
+                            await client.send_photo(
+                                ap_chat, poster, caption="\n".join(lines), reply_markup=ap_markup
+                            )
+                        else:
+                            await client.send_message(
+                                ap_chat, "\n".join(lines), reply_markup=ap_markup
+                            )
+                    except Exception as exc:
+                        logger.warning("Live autopost failed for %s: %s", short_id, exc)
+
+                # 2. Notify series subscribers on new episode
+                ep_m = re.search(r"\bS(\d{1,2})\s*E(\d{1,3})\b", meta.get("file_name") or "", re.I)
+                if ep_m:
+                    series_title = extract_tmdb_query(meta["file_name"], extra_words=extra_words)[0]
+                    series_key = re.sub(r"[^a-z0-9]+", " ", series_title.lower()).strip()
+                    subs = await db.get_series_subscribers(series_key)
+                    if subs:
+                        ep_tag = f"S{int(ep_m.group(1)):02d}E{int(ep_m.group(2)):02d}"
+                        sub_kb = (
+                            InlineKeyboardMarkup(
+                                [
+                                    [
+                                        InlineKeyboardButton(
+                                            "📥 Get Episode",
+                                            url=f"https://t.me/{bot_user}?start=file_{short_id}",
+                                        )
+                                    ]
+                                ]
+                            )
+                            if bot_user
+                            else None
+                        )
+                        for uid in subs:
+                            try:
+                                await client.send_message(
+                                    uid,
+                                    f"🔔 **New Episode Available!**\n\n🎬 **{series_title}** ({ep_tag})",
+                                    reply_markup=sub_kb,
+                                )
+                            except Exception:
+                                pass
+
+    @app.on_callback_query(filters.regex(r"^unsub_(.+)$"))
+    async def on_unsubscribe_series(client: Any, callback_query: Any) -> None:
+        series_key = callback_query.matches[0].group(1)
+        await db.unsubscribe_series(callback_query.from_user.id, series_key)
+        await callback_query.answer("Unsubscribed from notifications.", show_alert=True)
