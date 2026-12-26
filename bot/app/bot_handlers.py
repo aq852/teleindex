@@ -702,8 +702,24 @@ async def handle_request_group_message(
         req_user_id = getattr(getattr(message, "from_user", None), "id", None)
         await db.log_missing_request(text, chat_id, user_id=req_user_id)
         sent = await message.reply_text(
-            f"❌ **{text}** abhi database me available nahi hai.\n"
-            "Admin ko request mil gayi hai — jald hi upload kar diya jayega!"
+            f"❌ **{text}** abhi yahan available nahi hai.\n\n"
+            "👇 **Aap hamare in groups me check / try kar sakte hain:**",
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton(
+                            "🎬 Movies & Series Group",
+                            url="https://t.me/movie_seriesgroup",
+                        )
+                    ],
+                    [
+                        InlineKeyboardButton(
+                            "📢 Backup Request Group",
+                            url="https://t.me/+Q79RonPLJ-QxMmRl",
+                        )
+                    ],
+                ]
+            ),
         )
         auto_del = int(gs.get("request_group_auto_delete_seconds", 300))
         if auto_del > 0 and sent is not None and chat_id:
