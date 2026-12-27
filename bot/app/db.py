@@ -358,26 +358,29 @@ class Database:
         needle = re.sub(r"[^a-z0-9]+", " ", q.lower()).strip()
         if not needle:
             return [], 0
+        core_words = [w for w in needle.split() if not re.fullmatch(r"(?:19|20)\d{2}", w)]
+        core_needle = " ".join(core_words) or needle
+        if len(core_needle) < 3:
+            return [], 0
         scored: list[tuple[float, dict[str, Any]]] = []
         for sub in per_shard:
             for doc in sub:
                 hay = re.sub(r"[^a-z0-9]+", " ", (doc.get("file_name") or "").lower()).strip()
                 if not hay:
                     continue
-                if needle in hay:
+                if core_needle in hay:
                     score = 0.95
                 else:
-                    # Compare against prefix words of matching length and full title
-                    hay_words = hay.split()
-                    n_words = len(needle.split())
+                    hay_words = [w for w in hay.split() if not re.fullmatch(r"(?:19|20)\d{2}", w)]
+                    n_words = len(core_words)
                     best_win = 0.0
                     for i in range(max(1, len(hay_words) - n_words + 1)):
                         win = " ".join(hay_words[i : i + n_words])
-                        r = difflib.SequenceMatcher(None, needle, win).ratio()
+                        r = difflib.SequenceMatcher(None, core_needle, win).ratio()
                         if r > best_win:
                             best_win = r
-                    score = max(best_win, difflib.SequenceMatcher(None, needle, hay[: len(needle) + 8]).ratio())
-                if score >= 0.62:
+                    score = best_win
+                if score >= 0.78:
                     scored.append((score, doc))
         scored.sort(key=lambda x: x[0], reverse=True)
         matched = [doc for _, doc in scored[:limit]]

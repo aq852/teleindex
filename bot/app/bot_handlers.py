@@ -715,34 +715,32 @@ def _extract_group_username(url: str) -> str | None:
     return None
 
 
-async def handle_request_group_message(
-    db: Database, settings: Settings, message: Any
+async def send_request_group_results(
+    db: Database,
+    settings: Settings,
+    text: str,
+    page: int = 1,
+    query_token: str | None = None,
+    reply_to_message: Any = None,
+    edit_message: Any = None,
 ) -> bool:
-    """Auto-reply in the configured request group if requested file already exists."""
-    text = (getattr(message, "text", None) or "").strip()
-    if not text or text.startswith("/") or len(text) < 3 or len(text) > 80:
-        return False
-    if getattr(message, "from_user", None) and getattr(message.from_user, "is_bot", False):
-        return False
-
+    """Render paginated search results inside the request group."""
     gs = await db.get_global_settings()
-    req_username = _extract_group_username(gs.get("request_group_url") or "")
-    chat_username = (getattr(getattr(message, "chat", None), "username", None) or "").lstrip("@").lower()
-    if not req_username or chat_username != req_username:
-        return False
-
     channels = await db.list_channels()
     hidden_search = [
         ch["chat_id"] for ch in channels if not ch.get("show_in_search", True)
     ]
-    items, _ = await db.list_files(
-        page=1, limit=10, q=text, exclude_chat_ids=hidden_search or None
+    limit = 8
+    items, total = await db.list_files(
+        page=page, limit=limit, q=text, exclude_chat_ids=hidden_search or None
     )
     if not items:
-        chat_id = getattr(getattr(message, "chat", None), "id", None)
-        req_user_id = getattr(getattr(message, "from_user", None), "id", None)
+        if edit_message is not None:
+            return False
+        chat_id = getattr(getattr(reply_to_message, "chat", None), "id", None)
+        req_user_id = getattr(getattr(reply_to_message, "from_user", None), "id", None)
         await db.log_missing_request(text, chat_id, user_id=req_user_id)
-        sent = await message.reply_text(
+        sent = await reply_to_message.reply_text(
             f"❌ **{text}** abhi yahan available nahi hai.\n\n"
             "👇 **Aap hamare in groups me check / try kar sakte hain:**",
             reply_markup=InlineKeyboardMarkup(
@@ -780,16 +778,59 @@ async def handle_request_group_message(
     if not kb:
         return False
 
-    sent = await message.reply_text(
-        f"Already available for **{text}**:",
-        reply_markup=InlineKeyboardMarkup(kb),
-    )
+    token = query_token or secrets.token_hex(4)
+    _SEARCH_QUERY_CACHE[token] = text
+    if len(_SEARCH_QUERY_CACHE) > 500:
+        _SEARCH_QUERY_CACHE.pop(next(iter(_SEARCH_QUERY_CACHE)))
+
+    total_pages = max(1, (total + limit - 1) // limit)
+    if total_pages > 1:
+        nav_row = []
+        if page > 1:
+            nav_row.append(
+                InlineKeyboardButton("⬅️ Prev", callback_data=f"gpage_{token}_{page - 1}")
+            )
+        nav_row.append(InlineKeyboardButton(f"📄 {page}/{total_pages}", callback_data="noop"))
+        if page < total_pages:
+            nav_row.append(
+                InlineKeyboardButton("Next ➡️", callback_data=f"gpage_{token}_{page + 1}")
+            )
+        kb.append(nav_row)
+
+    msg_text = f"Already available for **{text}** ({total} found):"
+    markup = InlineKeyboardMarkup(kb)
+    if edit_message is not None:
+        await edit_message.edit_text(msg_text, reply_markup=markup)
+        return True
+
+    sent = await reply_to_message.reply_text(msg_text, reply_markup=markup)
     auto_del = int(gs.get("request_group_auto_delete_seconds", 300))
-    chat_id = getattr(getattr(message, "chat", None), "id", None)
+    chat_id = getattr(getattr(reply_to_message, "chat", None), "id", None)
     if auto_del > 0 and sent is not None and chat_id:
         delete_at = datetime.now(timezone.utc) + timedelta(seconds=auto_del)
         await db.add_pending_delete(chat_id, sent.id, delete_at)
     return True
+
+
+async def handle_request_group_message(
+    db: Database, settings: Settings, message: Any
+) -> bool:
+    """Auto-reply in the configured request group if requested file already exists."""
+    text = (getattr(message, "text", None) or "").strip()
+    if not text or text.startswith("/") or len(text) < 3 or len(text) > 80:
+        return False
+    if getattr(message, "from_user", None) and getattr(message.from_user, "is_bot", False):
+        return False
+
+    gs = await db.get_global_settings()
+    req_username = _extract_group_username(gs.get("request_group_url") or "")
+    chat_username = (getattr(getattr(message, "chat", None), "username", None) or "").lstrip("@").lower()
+    if not req_username or chat_username != req_username:
+        return False
+
+    return await send_request_group_results(
+        db, settings, text, page=1, reply_to_message=message
+    )
 
 
 async def _send_log(client: Any, db: Database, text: str) -> None:
@@ -1172,6 +1213,24 @@ def register_handlers(
             return
         await send_bot_search_results(
             client, db, settings, message.chat.id, parts[1].strip(), adult_only=is_adult_bot
+        )
+
+    @app.on_callback_query(filters.regex(r"^gpage_([A-Za-z0-9]+)_(\d+)$"))
+    async def on_group_search_page(client: Any, callback_query: Any) -> None:
+        token = callback_query.matches[0].group(1)
+        page = int(callback_query.matches[0].group(2))
+        query = _SEARCH_QUERY_CACHE.get(token)
+        if not query:
+            await callback_query.answer("Search expired. Please type again.", show_alert=True)
+            return
+        await callback_query.answer()
+        await send_request_group_results(
+            db,
+            settings,
+            query,
+            page=page,
+            query_token=token,
+            edit_message=callback_query.message,
         )
 
     @app.on_callback_query(filters.regex(r"^spage_([A-Za-z0-9]+)_(\d+)$"))
