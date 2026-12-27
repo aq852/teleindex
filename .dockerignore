@@ -6,4 +6,5 @@ bot/__pycache__
 bot/.pytest_cache
 web/node_modules
 web/dist
+web/tsconfig.tsbuildinfo
 .superpowers

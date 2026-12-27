@@ -2,9 +2,9 @@
 FROM node:20-alpine AS web-builder
 WORKDIR /build/web
 COPY web/package.json web/package-lock.json* ./
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 COPY web/ ./
-RUN npm run build
+RUN rm -f tsconfig.tsbuildinfo && npm run build
 
 # Stage 2: Python Bot + FastAPI runtime
 FROM python:3.11-slim

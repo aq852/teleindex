@@ -12,6 +12,7 @@ __pycache__/
 # Node / Web
 web/node_modules/
 web/dist/
+*.tsbuildinfo
 
 # Superpowers local SDD scratch
 .superpowers/
