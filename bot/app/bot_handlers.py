@@ -143,6 +143,12 @@ async def sync_bot_commands(client: Any, admin_ids: set[int] | None = None) -> N
             logger.debug("Could not set admin commands for %s: %s", uid, exc)
 
 
+def _series_sub_key(file_name: str, extra_words: list[str] | None = None) -> tuple[str, str]:
+    series_title = extract_tmdb_query(file_name, extra_words=extra_words)[0]
+    series_key = re.sub(r"[^a-z0-9]+", " ", series_title.lower()).strip()[:48]
+    return series_key, series_title
+
+
 async def check_bot_verification(
     client: Any,
     db: Database,
@@ -1063,14 +1069,15 @@ def register_handlers(
             if not fdoc:
                 await message.reply_text("Series not found.")
                 return
-            series_title = extract_tmdb_query(fdoc["file_name"])[0]
-            series_key = re.sub(r"[^a-z0-9]+", " ", series_title.lower()).strip()
+            gs_sub = await db.get_global_settings()
+            ew = [w.strip() for w in (gs_sub.get("clean_words") or "").split(",") if w.strip()]
+            series_key, series_title = _series_sub_key(fdoc["file_name"], extra_words=ew)
             await db.subscribe_series(message.from_user.id, series_key, series_title)
             await message.reply_text(
                 f"🔔 **Subscribed to {series_title}!**\n\n"
                 "You will receive an instant DM whenever a new episode is uploaded.",
                 reply_markup=InlineKeyboardMarkup(
-                    [[InlineKeyboardButton("🔕 Unsubscribe", callback_data=f"unsub_{series_key[:48]}")]]
+                    [[InlineKeyboardButton("🔕 Unsubscribe", callback_data=f"unsub_{series_key}")]]
                 ),
             )
             return
@@ -1687,10 +1694,16 @@ def register_handlers(
                         logger.warning("Live autopost failed for %s: %s", short_id, exc)
 
                 # 2. Notify series subscribers on new episode
-                ep_m = re.search(r"\bS(\d{1,2})\s*E(\d{1,3})\b", meta.get("file_name") or "", re.I)
+                ep_hay = f"{meta.get('file_name') or ''} {meta.get('caption') or ''}"
+                ep_m = re.search(
+                    r"(?:^|[\s._\-\[\(])S(\d{1,2})[\s._\-]*E(?:P)?[\s._\-\[\(]*(\d{1,3})(?:$|[\s._\-\]\)])",
+                    ep_hay,
+                    re.I,
+                )
                 if ep_m:
-                    series_title = extract_tmdb_query(meta["file_name"], extra_words=extra_words)[0]
-                    series_key = re.sub(r"[^a-z0-9]+", " ", series_title.lower()).strip()
+                    series_key, series_title = _series_sub_key(
+                        meta["file_name"], extra_words=extra_words
+                    )
                     subs = await db.get_series_subscribers(series_key)
                     if subs:
                         ep_tag = f"S{int(ep_m.group(1)):02d}E{int(ep_m.group(2)):02d}"
