@@ -453,22 +453,57 @@ async def run_broadcast(
 
 
 async def _shorten_url(api_url: str, api_key: str, target_url: str) -> str | None:
-    """Shorten a URL using standard ?api=KEY&url=TARGET link shortener APIs."""
+    """Shorten a URL using standard link shortener APIs (JSON or plain-text response)."""
     base = api_url.strip()
-    sep = "&" if "?" in base else "?"
-    req_url = f"{base}{sep}api={quote_plus(api_key.strip())}&url={quote_plus(target_url)}"
+    if not base:
+        return None
+    if "{url}" in base:
+        req_url = base.replace("{api}", quote_plus(api_key.strip())).replace(
+            "{url}", quote_plus(target_url)
+        )
+    elif "url=" in base.lower():
+        req_url = f"{base}{quote_plus(target_url)}"
+    else:
+        sep = "&" if "?" in base else "?"
+        req_url = f"{base}{sep}api={quote_plus(api_key.strip())}&url={quote_plus(target_url)}"
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        ),
+        "Accept": "application/json, text/plain, */*",
+    }
     try:
-        async with httpx.AsyncClient(timeout=8.0) as hc:
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=headers) as hc:
             res = await hc.get(req_url)
             if res.status_code != 200:
+                logger.warning(
+                    "Shortener API HTTP %s for %s: %s",
+                    res.status_code,
+                    base,
+                    (res.text or "")[:200],
+                )
                 return None
-            data = res.json()
-            for key in ("shortenedUrl", "short_url", "shortened", "url"):
-                val = data.get(key)
-                if isinstance(val, str) and val.startswith("http"):
-                    return val
+            body = (res.text or "").strip()
+            if body.startswith("http") and "\n" not in body and " " not in body:
+                return body
+            try:
+                data = res.json()
+            except Exception:
+                logger.warning("Shortener non-JSON response from %s: %s", base, body[:200])
+                return None
+            if isinstance(data, dict):
+                candidates = [data]
+                if isinstance(data.get("data"), dict):
+                    candidates.append(data["data"])
+                for obj in candidates:
+                    for key in ("shortenedUrl", "short_url", "shortened", "url", "link"):
+                        val = obj.get(key)
+                        if isinstance(val, str) and val.startswith("http"):
+                            return val
+            logger.warning("Shortener JSON missing URL from %s: %s", base, body[:200])
     except Exception as exc:
-        logger.warning("Shortener API call failed: %s", exc)
+        logger.warning("Shortener API call failed for %s: %s", base, exc)
     return None
 
 

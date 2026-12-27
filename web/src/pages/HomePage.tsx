@@ -214,6 +214,16 @@ export function HomePage({ darkMode, onToggleDark, onOpenAdmin, onOpenFile }: Ho
   }, []);
 
   useEffect(() => {
+    if (category !== 'adult') return;
+    const until = Number(localStorage.getItem('teleindex_adult_until') || '0');
+    if (config.adult_verifier_enabled && !isVip && until <= Date.now()) {
+      setAdultVerifyErr('');
+      setAdultModalOpen(true);
+      setCategory('all');
+    }
+  }, [category, config.adult_verifier_enabled, isVip]);
+
+  useEffect(() => {
     fetchTrending(vipUserId || null).then(setTrending).catch(() => {});
     if (vipUserId) {
       fetchPremiumStatus(vipUserId)
