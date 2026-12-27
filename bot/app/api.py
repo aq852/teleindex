@@ -15,7 +15,7 @@ from app.bot_handlers import _shorten_url, run_broadcast
 from app.config import Settings
 from app.db import Database
 from app.digest import send_daily_digest
-from app.extractor import build_channel_link
+from app.extractor import build_channel_link, extract_file_metadata
 from app.models import (
     AdultStartVerifyIn,
     AdultVerifyIn,
@@ -406,30 +406,49 @@ def create_api_app(
         )
         if not clients:
             raise HTTPException(status_code=503, detail="Bot client unavailable")
-        for cli in clients:
+        async def _try_fetch_thumb(cli: Any, fid: str) -> bytes | None:
             try:
-                bio = await cli.download_media(thumb_id, in_memory=True)
+                bio = await cli.download_media(fid, in_memory=True)
                 if bio is not None:
                     data = bio.getvalue() if hasattr(bio, "getvalue") else bytes(bio)
                     if data:
-                        return Response(
-                            content=data,
-                            media_type="image/jpeg",
-                            headers={"Cache-Control": "public, max-age=86400"},
-                        )
+                        return data
             except Exception:
                 pass
             try:
-                chunks = [chunk async for chunk in cli.stream_media(thumb_id)]
+                chunks = [chunk async for chunk in cli.stream_media(fid)]
                 data = b"".join(chunks)
                 if data:
-                    return Response(
-                        content=data,
-                        media_type="image/jpeg",
-                        headers={"Cache-Control": "public, max-age=86400"},
-                    )
+                    return data
             except Exception:
-                continue
+                pass
+            return None
+
+        for cli in clients:
+            data = await _try_fetch_thumb(cli, thumb_id)
+            if data:
+                return Response(
+                    content=data,
+                    media_type="image/jpeg",
+                    headers={"Cache-Control": "public, max-age=86400"},
+                )
+            # Refresh expired file_reference from origin channel message
+            if doc.get("chat_id") and doc.get("message_id"):
+                try:
+                    origin_msg = await cli.get_messages(doc["chat_id"], doc["message_id"])
+                    fresh_meta = extract_file_metadata(origin_msg) if origin_msg else None
+                    fresh_thumb = fresh_meta.get("thumb_file_id") if fresh_meta else None
+                    if fresh_thumb:
+                        await db.update_file(short_id, {"thumb_file_id": fresh_thumb})
+                        data = await _try_fetch_thumb(cli, fresh_thumb)
+                        if data:
+                            return Response(
+                                content=data,
+                                media_type="image/jpeg",
+                                headers={"Cache-Control": "public, max-age=86400"},
+                            )
+                except Exception:
+                    continue
         raise HTTPException(status_code=404, detail="Thumbnail unavailable")
 
     @app.get("/api/stream/{short_id}")
