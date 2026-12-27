@@ -463,6 +463,9 @@ async def _shorten_url(api_url: str, api_key: str, target_url: str) -> str | Non
     base = api_url.strip()
     if not base:
         return None
+    # Auto-append /api when user enters a bare domain like https://linkshortify.com
+    if re.fullmatch(r"https?://[^/?]+/?", base, re.I):
+        base = base.rstrip("/") + "/api"
     if "{url}" in base:
         req_url = base.replace("{api}", quote_plus(api_key.strip())).replace(
             "{url}", quote_plus(target_url)
