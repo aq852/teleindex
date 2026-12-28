@@ -689,8 +689,10 @@ def create_api_app(
         return {"started": True}
 
     @app.post("/api/admin/digest", dependencies=[Depends(require_admin)])
-    async def admin_send_digest() -> dict[str, Any]:
-        ok, count, msg = await send_daily_digest(tg_client, db, settings)
+    async def admin_send_digest(chat_id: int | None = Query(default=None)) -> dict[str, Any]:
+        ok, count, msg = await send_daily_digest(
+            tg_client, db, settings, chat_id_override=chat_id
+        )
         if not ok:
             raise HTTPException(status_code=400, detail=msg)
         return {"sent": True, "count": count, "message": msg}

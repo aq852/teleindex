@@ -384,7 +384,19 @@ export function SettingsTab({ adminKey }: { adminKey: string }) {
             onClick={async () => {
               setDigestStatus('Sending...');
               try {
-                const res = await adminSendDigest(adminKey);
+                const parsedId = digestChatId.trim() ? Number(digestChatId.trim()) : undefined;
+                if (parsedId && Number.isFinite(parsedId)) {
+                  await adminUpdateSettings(adminKey, {
+                    digest_chat_id: parsedId,
+                    digest_enabled: digestEnabled,
+                    digest_auto_delete_hours: Number(digestAutoDeleteHours) || 0,
+                    digest_delete_previous: digestDeletePrevious,
+                    digest_use_poster: digestUsePoster,
+                    digest_clickable_links: digestClickableLinks,
+                    digest_show_request_btn: digestShowRequestBtn,
+                  });
+                }
+                const res = await adminSendDigest(adminKey, parsedId);
                 setDigestStatus(res.message);
               } catch (err) {
                 setDigestStatus(String(err));

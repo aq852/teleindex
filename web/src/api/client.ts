@@ -242,9 +242,11 @@ export function adminUpdateSettings(
 }
 
 export function adminSendDigest(
-  adminKey: string
+  adminKey: string,
+  chatId?: number
 ): Promise<{ sent: boolean; count: number; message: string }> {
-  return request('/api/admin/digest', {
+  const qs = chatId ? `?chat_id=${encodeURIComponent(String(chatId))}` : '';
+  return request(`/api/admin/digest${qs}`, {
     method: 'POST',
     headers: adminHeaders(adminKey),
   });
