@@ -49,6 +49,7 @@ class Database:
         self.main_bot_verifications = db["main_bot_verifications"]
         self.pending_requests = db["pending_requests"]
         self.series_subscriptions = db["series_subscriptions"]
+        self.autopost_log = db["autopost_log"]
 
     async def ensure_indexes(self) -> None:
         for col in self.file_collections:
@@ -75,6 +76,7 @@ class Database:
         await self.series_subscriptions.create_index(
             [("group_key", ASCENDING), ("user_id", ASCENDING)], unique=True
         )
+        await self.autopost_log.create_index("title_key", unique=True)
 
     async def _get_shard_used_bytes(self, idx: int) -> int:
         now_ts = time.monotonic()
@@ -953,6 +955,28 @@ class Database:
             {"group_key": group_key}, {"user_id": 1}
         ).to_list(length=5000)
         return [int(d["user_id"]) for d in docs if d.get("user_id") is not None]
+
+    async def should_autopost_title(
+        self, title_key: str, cooldown_hours: int = 24
+    ) -> bool:
+        """Return True once per title_key within cooldown_hours so multi-quality uploads don't spam."""
+        key = title_key.strip().lower()
+        if not key:
+            return True
+        now = datetime.now(timezone.utc)
+        existing = await self.autopost_log.find_one({"title_key": key}, {"posted_at": 1})
+        if existing and existing.get("posted_at"):
+            posted_at = existing["posted_at"]
+            if posted_at.tzinfo is None:
+                posted_at = posted_at.replace(tzinfo=timezone.utc)
+            if (now - posted_at) < timedelta(hours=cooldown_hours):
+                return False
+        await self.autopost_log.update_one(
+            {"title_key": key},
+            {"$set": {"title_key": key, "posted_at": now}},
+            upsert=True,
+        )
+        return True
 
     async def create_redeem_codes(
         self, days: int = 30, count: int = 1, note: str = ""

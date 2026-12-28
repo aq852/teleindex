@@ -1705,55 +1705,57 @@ def register_handlers(
                 me = await client.get_me()
                 bot_user = (getattr(me, "username", None) or "").lstrip("@")
 
-                # 1. Live Auto-Post to configured Updates Channel
+                # 1. Live Auto-Post to configured Updates Channel (deduplicated per title / 24h)
                 if gs.get("autopost_enabled") and gs.get("autopost_chat_id"):
-                    try:
-                        sz = int(meta.get("file_size") or 0)
-                        sz_str = (
-                            f"{sz / 1024**3:.2f} GB"
-                            if sz >= 1024**3
-                            else f"{max(1, round(sz / 1024**2))} MB"
-                            if sz > 0
-                            else ""
-                        )
-                        qual = meta.get("quality") or ""
-                        rating = meta.get("tmdb_rating")
-                        lines = [f"🎬 **{meta.get('tmdb_title') or clean_title}**"]
-                        info_parts = [p for p in (qual, sz_str, f"⭐ {rating}/10" if rating else "") if p]
-                        if info_parts:
-                            lines.append(" • ".join(info_parts))
-                        ap_kb = []
-                        if bot_user:
-                            ap_kb.append(
-                                [
-                                    InlineKeyboardButton(
-                                        "📥 Get File via Bot",
-                                        url=f"https://t.me/{bot_user}?start=file_{short_id}",
-                                    )
-                                ]
+                    ap_key, _ = _series_sub_key(meta["file_name"], extra_words=extra_words)
+                    if await db.should_autopost_title(ap_key, cooldown_hours=24):
+                        try:
+                            sz = int(meta.get("file_size") or 0)
+                            sz_str = (
+                                f"{sz / 1024**3:.2f} GB"
+                                if sz >= 1024**3
+                                else f"{max(1, round(sz / 1024**2))} MB"
+                                if sz > 0
+                                else ""
                             )
-                        if web_url:
-                            ap_kb.append(
-                                [
-                                    InlineKeyboardButton(
-                                        "🌐 View on Portal",
-                                        url=f"{web_url}/file/{short_id}",
-                                    )
-                                ]
-                            )
-                        ap_chat = int(gs["autopost_chat_id"])
-                        ap_markup = InlineKeyboardMarkup(ap_kb) if ap_kb else None
-                        poster = meta.get("poster_url") or meta.get("thumb_file_id")
-                        if poster:
-                            await client.send_photo(
-                                ap_chat, poster, caption="\n".join(lines), reply_markup=ap_markup
-                            )
-                        else:
-                            await client.send_message(
-                                ap_chat, "\n".join(lines), reply_markup=ap_markup
-                            )
-                    except Exception as exc:
-                        logger.warning("Live autopost failed for %s: %s", short_id, exc)
+                            qual = meta.get("quality") or ""
+                            rating = meta.get("tmdb_rating")
+                            lines = [f"🎬 **{meta.get('tmdb_title') or clean_title}**"]
+                            info_parts = [p for p in (qual, sz_str, f"⭐ {rating}/10" if rating else "") if p]
+                            if info_parts:
+                                lines.append(" • ".join(info_parts))
+                            ap_kb = []
+                            if bot_user:
+                                ap_kb.append(
+                                    [
+                                        InlineKeyboardButton(
+                                            "📥 Get File via Bot",
+                                            url=f"https://t.me/{bot_user}?start=file_{short_id}",
+                                        )
+                                    ]
+                                )
+                            if web_url:
+                                ap_kb.append(
+                                    [
+                                        InlineKeyboardButton(
+                                            "🌐 View on Portal",
+                                            url=f"{web_url}/file/{short_id}",
+                                        )
+                                    ]
+                                )
+                            ap_chat = int(gs["autopost_chat_id"])
+                            ap_markup = InlineKeyboardMarkup(ap_kb) if ap_kb else None
+                            poster = meta.get("poster_url") or meta.get("thumb_file_id")
+                            if poster:
+                                await client.send_photo(
+                                    ap_chat, poster, caption="\n".join(lines), reply_markup=ap_markup
+                                )
+                            else:
+                                await client.send_message(
+                                    ap_chat, "\n".join(lines), reply_markup=ap_markup
+                                )
+                        except Exception as exc:
+                            logger.warning("Live autopost failed for %s: %s", short_id, exc)
 
                 # 2. Notify series subscribers on new episode
                 ep_hay = f"{meta.get('file_name') or ''} {meta.get('caption') or ''}"

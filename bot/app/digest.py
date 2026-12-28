@@ -28,7 +28,8 @@ def _format_size(size: int) -> str:
 
 def _short_title(file_name: str) -> str:
     base = re.sub(r"\.[a-z0-9]{2,5}$", "", file_name, flags=re.I)
-    base = re.sub(r"[._]+", " ", base).strip()
+    base = re.sub(r"[._\[\]*`]+", " ", base)
+    base = re.sub(r"\s+", " ", base).strip()
     return base[:55] + ("..." if len(base) > 55 else "")
 
 
@@ -118,7 +119,18 @@ async def send_daily_digest(
         except Exception:
             sent = None
     if sent is None:
-        sent = await client.send_message(int(target_chat), text, reply_markup=markup)
+        try:
+            sent = await client.send_message(int(target_chat), text, reply_markup=markup)
+        except Exception as exc:
+            logger.warning("Digest markdown send failed (%s), retrying plain text", exc)
+            try:
+                plain = re.sub(r"[*_`]", "", text)
+                sent = await client.send_message(
+                    int(target_chat), plain, parse_mode=None, reply_markup=markup
+                )
+            except Exception as exc2:
+                logger.warning("Digest send failed completely: %s", exc2)
+                return False, 0, f"Failed to send digest: {exc2}"
 
     sent_id = getattr(sent, "id", None)
     await db.update_global_settings(
@@ -138,7 +150,7 @@ async def send_daily_digest(
 
 
 async def daily_digest_loop(
-    client: Any, db: Database, settings: Settings, check_interval: int = 3600
+    client: Any, db: Database, settings: Settings, check_interval: int = 600
 ) -> None:
     """Periodically check if 24h have elapsed since last digest and post if enabled."""
     while True:
