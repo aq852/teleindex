@@ -1746,14 +1746,20 @@ def register_handlers(
                             ap_chat = int(gs["autopost_chat_id"])
                             ap_markup = InlineKeyboardMarkup(ap_kb) if ap_kb else None
                             poster = meta.get("poster_url") or meta.get("thumb_file_id")
+                            sent_ap = False
                             if poster:
-                                await client.send_photo(
-                                    ap_chat, poster, caption="\n".join(lines), reply_markup=ap_markup
-                                )
-                            else:
+                                try:
+                                    await client.send_photo(
+                                        ap_chat, poster, caption="\n".join(lines), reply_markup=ap_markup
+                                    )
+                                    sent_ap = True
+                                except Exception as photo_exc:
+                                    logger.warning("Live autopost photo failed (%s), falling back to text", photo_exc)
+                            if not sent_ap:
                                 await client.send_message(
                                     ap_chat, "\n".join(lines), reply_markup=ap_markup
                                 )
+                            logger.info("Live autopost sent for %s (%s) to %s", short_id, ap_key, ap_chat)
                         except Exception as exc:
                             logger.warning("Live autopost failed for %s: %s", short_id, exc)
 
