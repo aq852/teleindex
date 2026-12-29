@@ -681,3 +681,34 @@ async def test_main_bot_round_robin_verification_and_isolation(monkeypatch):
     # VIP user bypasses main bot verification
     await db.add_premium_user(604, days=30)
     assert await bot_handlers.check_bot_verification(tg, db, 604, 604, is_adult_bot=False) is True
+
+
+@pytest.mark.asyncio
+async def test_series_notify_subscribe_and_new_episode_alert():
+    from app.bot_handlers import _series_sub_key
+
+    client = AsyncMongoMockClient()
+    db = Database(client["teleindex_series_sub"])
+    await db.ensure_indexes()
+
+    sid, _ = await db.upsert_file(
+        {
+            "chat_id": -1001,
+            "message_id": 10,
+            "file_id": "f10",
+            "file_unique_id": "u10",
+            "file_name": "Kaal.Chakra.Paap.Ka.Bandhan.S01E01.720p.mkv",
+            "file_size": 500000,
+            "category": "video",
+            "message_date": datetime.now(timezone.utc),
+        }
+    )
+    fdoc = await db.get_file(sid, include_hidden=False)
+    assert fdoc is not None
+    key, title = _series_sub_key(fdoc["file_name"])
+    await db.subscribe_series(777, key, title)
+
+    key2, _ = _series_sub_key("Kaal_Chakra_Paap_Ka_Bandhan_S01E02_1080p.mkv")
+    assert key == key2
+    subs = await db.get_series_subscribers(key2)
+    assert 777 in subs

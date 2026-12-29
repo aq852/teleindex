@@ -20,7 +20,7 @@ from app.config import Settings
 from app.db import Database
 from app.digest import send_daily_digest
 from app.extractor import extract_file_metadata, parse_telegram_link
-from app.tmdb import clean_release_title, fetch_tmdb_metadata
+from app.tmdb import clean_release_title, extract_tmdb_query, fetch_tmdb_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -1065,6 +1065,8 @@ def register_handlers(
             ):
                 return
         parts = (message.text or "").split(maxsplit=1)
+        if message.from_user:
+            logger.info("/start parts=%r user=%s adult_bot=%s", parts, message.from_user.id, is_adult_bot)
         if len(parts) == 2 and parts[1].startswith("mverify_"):
             token = parts[1][8:].strip()
             gs = await db.get_global_settings()
